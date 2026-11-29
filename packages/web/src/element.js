@@ -142,7 +142,9 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 	};
 };
 
-export class AgentAvatarElement extends HTMLElement {
+const BaseHTMLElement = typeof HTMLElement !== 'undefined' ? HTMLElement : class {};
+
+export class AgentAvatarElement extends BaseHTMLElement {
 	static get observedAttributes() {
 		return ['kind', 'style-preset', 'activity', 'eyes', 'eye-tint', 'face-fill', 'theme', 'size', 'reduced-motion'];
 	}

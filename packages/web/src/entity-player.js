@@ -58,7 +58,9 @@ const valueNoise = (x, seed = 0) => {
 	const i = Math.floor(x), f = x - i, s = seed * 17.17;
 	return (mix(noiseHash(i + s), noiseHash(i + 1 + s), f * f * (3 - 2 * f)) - 0.5) * 2;
 };
-const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMQ = typeof matchMedia === 'function'
+	? matchMedia('(prefers-reduced-motion: reduce)')
+	: { matches: false, addEventListener: () => {}, removeEventListener: () => {} };
 
 const ACT = {
 	idle: { spin: 0.3, glow: 0.85, look: 'wander', near: 0.35, pupil: 1, halo: 1, P: 4.2, whip: 0.75, tw: 0.3, eye: [1, 0, 0] },
