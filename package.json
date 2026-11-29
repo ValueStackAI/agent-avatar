@@ -1,0 +1,26 @@
+{
+  "name": "@agent-avatar/web",
+  "version": "0.1.0",
+  "description": "Zero-dependency living procedural avatars and AG-UI Web Component for AI agents (Pydantic AI, AG-UI, A2A).",
+  "type": "module",
+  "license": "MIT",
+  "main": "./packages/web/src/index.js",
+  "types": "./packages/web/types.d.ts",
+  "exports": {
+    ".": {
+      "types": "./packages/web/types.d.ts",
+      "import": "./packages/web/src/index.js"
+    }
+  },
+  "files": [
+    "packages/web/src/",
+    "packages/web/types.d.ts",
+    "spec/",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ValueStackAI/agent-avatar.git"
+  }
+}
