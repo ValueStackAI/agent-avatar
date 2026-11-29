@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Avatar Studio — AG-UI &amp; Pydantic AI</title>
+<style>
+:root {
+	--bg: #0b0d11;
+	--panel: #11141b;
+	--panel-2: #161a23;
+	--border: rgba(255,255,255,0.09);
+	--text: #e8edf5;
+	--muted: #8b95a7;
+	--accent: #5e8bff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, -apple-system, sans-serif; }
+.layout { display: grid; grid-template-columns: 300px 1fr 340px; height: 100vh; }
+.panel { background: var(--panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.panel.right { border-right: 0; border-left: 1px solid var(--border); }
+.brand { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 15px; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(94,139,255,0.16); color: #9db8ff; font-weight: 500; }
+.sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 6px; font: inherit; font-size: 12px; cursor: pointer; transition: border-color 140ms, background 140ms; }
+.btn:hover { border-color: rgba(255,255,255,0.24); }
+.btn.active { border-color: var(--accent); background: rgba(94,139,255,0.18); color: #fff; }
+.stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px; position: relative; }
+.stage-card { display: flex; align-items: center; gap: 20px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 16px; padding: 14px 18px; max-width: 520px; width: 100%; }
+.bubble { font-size: 13px; color: var(--text); flex: 1; }
+.bubble-meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.composer { width: 100%; max-width: 520px; display: flex; gap: 8px; }
+.composer input { flex: 1; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: var(--text); font: inherit; }
+.composer input:focus { outline: none; border-color: var(--accent); }
+.sizes { display: flex; align-items: flex-end; gap: 20px; }
+.sz { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.log { flex: 1; background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 220px; }
+.log-row { padding: 6px 8px; border-radius: 6px; background: rgba(255,255,255,0.03); border-left: 2px solid var(--accent); word-break: break-word; }
+.log-row.custom { border-left-color: #d97aff; }
+.log-row.err { border-left-color: #ff5d6c; }
+.code { background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b7c8e6; white-space: pre-wrap; margin: 0; }
+@media (max-width: 1040px) { .layout { grid-template-columns: 1fr; height: auto; } }
+</style>
+</head>
+<body>
+<div class="layout">
+	<aside class="panel">
+		<div class="brand">
+			<span>Agent Avatar</span>
+			<span class="badge">AG-UI v1</span>
+		</div>
+		<div>
+			<div class="sec-title">Avatar</div>
+			<div id="avatar-grid" class="grid-2"></div>
+		</div>
+		<div>
+			<div class="sec-title">Style</div>
+			<div id="style-grid" class="grid-4"></div>
+		</div>
+		<div>
+			<div class="sec-title">Behaviours</div>
+			<div id="behaviour-grid" class="grid-3"></div>
+		</div>
+	</aside>
+
+	<main class="stage">
+		<agent-avatar id="hero" kind="ghost" style-preset="live" size="260"></agent-avatar>
+		<div class="sizes">
+			<div class="sz"><agent-avatar id="sz-80" kind="ghost" size="80"></agent-avatar><span>80px</span></div>
+			<div class="sz"><agent-avatar id="sz-64" kind="ghost" size="64"></agent-avatar><span>64px</span></div>
+			<div class="sz"><agent-avatar id="sz-40" kind="ghost" size="40"></agent-avatar><span>40px</span></div>
+		</div>
+		<div class="stage-card" id="message-bubble">
+			<div class="bubble">
+				<div id="status-line">Idle — click a behaviour or stream a live AG-UI turn.</div>
+				<div class="bubble-meta" id="status-meta">Protocol: agent-avatar/v1 over AG-UI SSE</div>
+			</div>
+		</div>
+		<div class="composer">
+			<input id="composer-input" type="text" placeholder="Type here to trigger reading + attention choreography...">
+		</div>
+	</main>
+
+	<aside class="panel right">
+		<div>
+			<div class="sec-title">Live AG-UI Stream (Pydantic AI format)</div>
+			<div class="grid-3">
+				<button class="btn" id="play-turn">Full Turn</button>
+				<button class="btn" id="play-wait">Wait + Nudge</button>
+				<button class="btn" id="play-error">Run Error</button>
+			</div>
+		</div>
+		<div style="display:flex;flex-direction:column;flex:1;min-height:0">
+			<div class="sec-title">AG-UI Event Stream</div>
+			<div class="log" id="event-log"></div>
+		</div>
+		<div>
+			<div class="sec-title">Portable Descriptor JSON</div>
+			<pre class="code" id="descriptor-json"></pre>
+		</div>
+	</aside>
+</div>
+<script type="module" src="/studio/studio.js"></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+export type AvatarKind = 'glass' | 'liquid' | 'core' | 'pod' | 'mesh' | 'ghost' | 'halo' | 'face';
+
+export type AvatarStyle = 'live' | 'sketch' | 'riso' | 'hologram' | 'pixel' | 'crt' | 'chrome' | 'thermal';
+
+export type AvatarActivity =
+	| 'idle'
+	| 'reading'
+	| 'thinking'
+	| 'searching'
+	| 'tools'
+	| 'waiting'
+	| 'done'
+	| 'nudge'
+	| 'error'
+	| 'dormant';
+
+export type AvatarAffect = 'happy' | 'surprised' | 'confused';
+
+export type AvatarPulse = 'typing' | 'token' | 'tool_hit' | 'handoff' | 'hop';
+
+export type AvatarDescriptor = {
+	protocol?: 'agent-avatar/v1';
+	renderer?: 'entity-2d';
+	kind: AvatarKind;
+	style?: AvatarStyle;
+	options?: {
+		eyes?: 'none' | 'pill' | 'round' | 'glint' | 'arc' | 'slit' | 'diamond' | 'rings';
+		eyeTint?: 'mono' | 'color';
+		faceFill?: 'open' | 'globe' | 'obsidian' | 'nebula' | 'mesh' | 'frost';
+	};
+	fallbackImageUrl?: string | null;
+};
+
+export type AgUiEvent = {
+	type: string;
+	name?: string;
+	toolCallId?: string;
+	toolCallName?: string;
+	message?: string;
+	value?: Record<string, unknown>;
+	content?: Record<string, unknown>;
+	result?: Record<string, unknown>;
+};
+
+export type AvatarController = {
+	setDescriptor: (next: Partial<AvatarDescriptor>) => void;
+	getDescriptor: () => Required<AvatarDescriptor>;
+	setActivity: (activity: AvatarActivity) => void;
+	triggerAffect: (mood: AvatarAffect, opts?: { intensity?: number; ttlMs?: number }) => void;
+	pulse: (kind: AvatarPulse) => void;
+	setAttention: (target: string | Element | [number, number] | { x: number; y: number } | null) => void;
+	setAnchors: (anchors: Record<string, Element | null | undefined>) => void;
+	setEnvironment: (env: { dark?: boolean; reducedMotion?: boolean }) => void;
+	handleAgUiEvent: (event: AgUiEvent) => void;
+	connectAgUi: (url: string, init?: RequestInit & { body?: unknown }) => { abort: () => void; done: Promise<void> };
+	destroy: () => void;
+};
+
+export declare const PROTOCOL_VERSION: 'agent-avatar/v1';
+export declare const AVATAR_CATALOG: ReadonlyArray<{ id: AvatarKind; name: string; canEyes: boolean; canFill: boolean }>;
+export declare const AVATAR_STYLES: ReadonlyArray<{ id: AvatarStyle; name: string }>;
+export declare const ACTIVITIES: ReadonlyArray<AvatarActivity>;
+export declare const AFFECTS: ReadonlyArray<AvatarAffect>;
+
+export declare const normalizeDescriptor: (input?: Partial<AvatarDescriptor>) => Required<AvatarDescriptor>;
+export declare const classifyToolName: (toolName?: string, hintedCategory?: string | null) => 'searching' | 'tools' | 'handoff';
+export declare const createAvatarController: (
+	container: HTMLElement,
+	descriptor?: Partial<AvatarDescriptor>,
+	options?: {
+		dark?: boolean;
+		activity?: AvatarActivity;
+		reducedMotion?: boolean;
+		framing?: 'full' | 'bust' | 'head';
+		autoPause?: boolean;
+		doneSettleMs?: number;
+		nudgeAfterMs?: number;
+		dormantAfterMs?: number;
+		onEvent?: (event: AgUiEvent) => void;
+		onError?: (err: unknown) => void;
+	},
+) => AvatarController;
+
+export declare class AgentAvatarElement extends HTMLElement {
+	setDescriptor(desc: Partial<AvatarDescriptor>): void;
+	setActivity(activity: AvatarActivity): void;
+	triggerAffect(mood: AvatarAffect, opts?: { intensity?: number; ttlMs?: number }): void;
+	pulse(kind: AvatarPulse): void;
+	setAttention(target: string | Element | [number, number] | { x: number; y: number } | null): void;
+	setAnchors(anchors: Record<string, Element | null | undefined>): void;
+	handleAgUiEvent(ev: AgUiEvent): void;
+	connectAgUi(url: string, init?: RequestInit & { body?: unknown }): { abort: () => void; done: Promise<void> } | null;
+}
+
+export declare const registerAvatarElement: (tagName?: string) => typeof AgentAvatarElement;

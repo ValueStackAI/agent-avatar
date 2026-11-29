@@ -1,0 +1,92 @@
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+AvatarKind = Literal["glass", "liquid", "core", "pod", "mesh", "ghost", "halo", "face"]
+AvatarStyle = Literal["live", "sketch", "riso", "hologram", "pixel", "crt", "chrome", "thermal"]
+AvatarEyeStyle = Literal["none", "pill", "round", "glint", "arc", "slit", "diamond", "rings"]
+AvatarEyeTint = Literal["mono", "color"]
+AvatarFaceFill = Literal["open", "globe", "obsidian", "nebula", "mesh", "frost"]
+AvatarActivity = Literal[
+    "idle",
+    "reading",
+    "thinking",
+    "searching",
+    "tools",
+    "waiting",
+    "done",
+    "nudge",
+    "error",
+    "dormant",
+]
+AvatarAffect = Literal["happy", "surprised", "confused"]
+AvatarPulse = Literal["typing", "token", "tool_hit", "handoff", "hop"]
+ToolCategory = Literal["search", "tools", "handoff"]
+
+
+class AvatarOptions(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    eyes: AvatarEyeStyle = "none"
+    eye_tint: AvatarEyeTint = Field(default="mono", alias="eyeTint")
+    face_fill: AvatarFaceFill = Field(default="open", alias="faceFill")
+
+
+class AvatarDescriptor(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    protocol: Literal["agent-avatar/v1"] = "agent-avatar/v1"
+    renderer: Literal["entity-2d"] = "entity-2d"
+    kind: AvatarKind = "glass"
+    style: AvatarStyle = "live"
+    options: AvatarOptions = Field(default_factory=AvatarOptions)
+    fallback_image_url: str | None = Field(default=None, alias="fallbackImageUrl")
+
+    def to_wire(self) -> dict[str, str | dict[str, str] | None]:
+        return self.model_dump(by_alias=True, exclude_none=True)
+
+
+class AffectPayload(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    mood: AvatarAffect
+    intensity: float = Field(default=1.0, ge=0.0, le=1.0)
+    ttl_ms: int | None = Field(default=None, alias="ttlMs", ge=100, le=10000)
+
+
+class ActivityPayload(BaseModel):
+    activity: AvatarActivity
+    reason: str | None = None
+
+
+class AttentionPayload(BaseModel):
+    target: str | None = None
+
+
+class PulsePayload(BaseModel):
+    kind: AvatarPulse
+
+
+class ToolHintPayload(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    tool_call_id: str = Field(alias="toolCallId")
+    category: ToolCategory
+
+
+AvatarEventPayload = AffectPayload | ActivityPayload | AttentionPayload | PulsePayload | ToolHintPayload
+
+
+class AgUiCustomEvent(BaseModel):
+    type: Literal["CUSTOM"] = "CUSTOM"
+    name: Literal[
+        "avatar.affect",
+        "avatar.activity",
+        "avatar.attention",
+        "avatar.pulse",
+        "avatar.tool_hint",
+    ]
+    value: AvatarEventPayload
+
+    def to_wire(self) -> dict[str, str | dict[str, str | int | float | None]]:
+        return self.model_dump(by_alias=True, exclude_none=True)
