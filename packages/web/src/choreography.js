@@ -16,37 +16,78 @@ const findScrollViewport = (el) => {
 	return null;
 };
 
+const isTransparentColor = (col) => {
+	if (!col || col === 'transparent' || col === 'none') return true;
+	const rgba = col.match(/rgba?\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/);
+	if (rgba && Number(rgba[1]) <= 0.04) return true;
+	const slash = col.match(/\/\s*([\d.]+)(%?)\s*\)/);
+	if (slash) {
+		const val = Number(slash[1]) / (slash[2] ? 100 : 1);
+		if (val <= 0.04) return true;
+	}
+	return false;
+};
+
 const hasVisiblePaint = (el) => {
 	const st = getComputedStyle(el);
-	const bg = st.backgroundColor;
-	const bgMatch = bg && bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-	const hasBg = bgMatch ? (bgMatch[4] === undefined ? 1 : Number(bgMatch[4])) > 0.05 : false;
-	const hasBorder = (parseFloat(st.borderLeftWidth) || 0) > 0.4 || (parseFloat(st.borderRightWidth) || 0) > 0.4;
+	const hasBg = !isTransparentColor(st.backgroundColor);
+	const hasBorder =
+		((parseFloat(st.borderLeftWidth) || 0) > 0.4 && !isTransparentColor(st.borderLeftColor)) ||
+		((parseFloat(st.borderRightWidth) || 0) > 0.4 && !isTransparentColor(st.borderRightColor));
 	return hasBg || hasBorder;
 };
 
+const hasTextContent = (el) => Boolean(el.textContent && el.textContent.trim().length > 0);
+
 const resolveBubbleSurface = (target, hostEl) => {
 	if (!(target instanceof HTMLElement)) return null;
-	if (hasVisiblePaint(target)) return target;
+	const branded = target.matches('[data-message-branding], [data-branded-surface]')
+		? target
+		: target.querySelector('[data-message-branding], [data-branded-surface]');
+	if (branded instanceof HTMLElement && hasTextContent(branded)) {
+		return branded;
+	}
+	if (hasVisiblePaint(target) && hasTextContent(target)) return target;
 	const hr = hostEl ? hostEl.getBoundingClientRect() : null;
 	const hy = hr ? hr.top + hr.height / 2 : 0;
 	let best = null;
-	let bestArea = 0;
+	let bestScore = -1;
 	const candidates = target.querySelectorAll('div, article, section');
 	for (const el of candidates) {
 		if (!(el instanceof HTMLElement)) continue;
+		if (el.getAttribute('aria-hidden') === 'true') continue;
+		if (!hasTextContent(el)) continue;
 		const r = el.getBoundingClientRect();
 		if (r.width < 80 || r.height < 28) continue;
 		if (!hasVisiblePaint(el)) continue;
-		if (hr && (r.bottom < hr.top - 40 || r.top > hr.bottom + 40)) continue;
-		const area = r.width * r.height;
-		const overlapsY = hr && hy >= r.top - 12 && hy <= r.bottom + 12;
-		if (area > bestArea || (overlapsY && !best)) {
+		if (hr && (r.bottom < hr.top - 48 || r.top > hr.bottom + 48)) continue;
+		const overlapsY = hr && hy >= r.top - 14 && hy <= r.bottom + 14 ? 100000 : 0;
+		const score = overlapsY + r.width * r.height;
+		if (score > bestScore) {
 			best = el;
-			bestArea = area;
+			bestScore = score;
 		}
 	}
 	return best || target;
+};
+
+const resolveBorderStyle = (surface, side) => {
+	const st = getComputedStyle(surface);
+	const isFaceted = surface.hasAttribute('data-faceted');
+	if (isFaceted) {
+		const mat = surface.querySelector('.facet-material');
+		const matBg = mat instanceof HTMLElement ? getComputedStyle(mat).backgroundColor : '';
+		return {
+			width: 1.5,
+			color: !isTransparentColor(matBg) ? matBg : 'rgba(128,128,128,0.45)',
+		};
+	}
+	const w = parseFloat(side === 1 ? st.borderLeftWidth : st.borderRightWidth) || 1;
+	const col = side === 1 ? st.borderLeftColor : st.borderRightColor;
+	return {
+		width: Math.max(1.25, w),
+		color: !isTransparentColor(col) ? col : 'rgba(128,128,128,0.4)',
+	};
 };
 
 const buildDentPaths = (w, h, r, side, cy, span, depth, angular) => {
@@ -54,41 +95,73 @@ const buildDentPaths = (w, h, r, side, cy, span, depth, angular) => {
 	const tr = Math.min(r.tr, w / 2, h / 2);
 	const br = Math.min(r.br, w / 2, h / 2);
 	const bl = Math.min(r.bl, w / 2, h / 2);
-	const yTop = Math.max(side === 1 ? tl : tr, cy - span);
-	const yBot = Math.min(h - (side === 1 ? bl : br), cy + span);
-	const yMid = (yTop + yBot) / 2;
-	const half = Math.max(1, (yBot - yTop) / 2);
+	const minCorner = side === 1 ? tl : tr;
+	const maxCorner = h - (side === 1 ? bl : br);
+	const apexY = Math.max(minCorner + 12, Math.min(maxCorner - 12, cy));
+	const yTop = Math.max(minCorner, apexY - span);
+	const yBot = Math.min(maxCorner, apexY + span);
+	const topHalf = Math.max(4, apexY - yTop);
+	const botHalf = Math.max(4, yBot - apexY);
 
 	if (side === 1) {
 		const d = depth;
 		const dentDown = angular
-			? `L ${d.toFixed(2)},${yMid.toFixed(2)} L 0,${yBot.toFixed(2)}`
-			: `C 0,${(yTop + half * 0.36).toFixed(2)} ${d.toFixed(2)},${(yMid - half * 0.44).toFixed(2)} ${d.toFixed(2)},${yMid.toFixed(2)} C ${d.toFixed(2)},${(yMid + half * 0.44).toFixed(2)} 0,${(yBot - half * 0.36).toFixed(2)} 0,${yBot.toFixed(2)}`;
+			? `L ${d.toFixed(2)},${apexY.toFixed(2)} L 0,${yBot.toFixed(2)}`
+			: `C 0,${(yTop + topHalf * 0.36).toFixed(2)} ${d.toFixed(2)},${(apexY - topHalf * 0.48).toFixed(2)} ${d.toFixed(2)},${apexY.toFixed(2)} C ${d.toFixed(2)},${(apexY + botHalf * 0.48).toFixed(2)} 0,${(yBot - botHalf * 0.36).toFixed(2)} 0,${yBot.toFixed(2)}`;
 		const dentUp = angular
-			? `L ${d.toFixed(2)},${yMid.toFixed(2)} L 0,${yTop.toFixed(2)}`
-			: `C 0,${(yBot - half * 0.36).toFixed(2)} ${d.toFixed(2)},${(yMid + half * 0.44).toFixed(2)} ${d.toFixed(2)},${yMid.toFixed(2)} C ${d.toFixed(2)},${(yMid - half * 0.44).toFixed(2)} 0,${(yTop + half * 0.36).toFixed(2)} 0,${yTop.toFixed(2)}`;
+			? `L ${d.toFixed(2)},${apexY.toFixed(2)} L 0,${yTop.toFixed(2)}`
+			: `C 0,${(yBot - botHalf * 0.36).toFixed(2)} ${d.toFixed(2)},${(apexY + botHalf * 0.48).toFixed(2)} ${d.toFixed(2)},${apexY.toFixed(2)} C ${d.toFixed(2)},${(apexY - topHalf * 0.48).toFixed(2)} 0,${(yTop + topHalf * 0.36).toFixed(2)} 0,${yTop.toFixed(2)}`;
 		const clip = `M ${tl},0 L ${w - tr},0 Q ${w},0 ${w},${tr} L ${w},${h - br} Q ${w},${h} ${w - br},${h} L ${bl},${h} Q 0,${h} 0,${h - bl} L 0,${yBot.toFixed(2)} ${dentUp} L 0,${tl} Q 0,0 ${tl},0 Z`;
 		const edge = `M 0,${yTop.toFixed(2)} ${dentDown}`;
-		return { clip, edge, apexX: d, apexY: yMid };
+		return { clip, edge, apexX: d, apexY };
 	}
 
 	const x = w - depth;
 	const dentDown = angular
-		? `L ${x.toFixed(2)},${yMid.toFixed(2)} L ${w},${yBot.toFixed(2)}`
-		: `C ${w},${(yTop + half * 0.36).toFixed(2)} ${x.toFixed(2)},${(yMid - half * 0.44).toFixed(2)} ${x.toFixed(2)},${yMid.toFixed(2)} C ${x.toFixed(2)},${(yMid + half * 0.44).toFixed(2)} ${w},${(yBot - half * 0.36).toFixed(2)} ${w},${yBot.toFixed(2)}`;
+		? `L ${x.toFixed(2)},${apexY.toFixed(2)} L ${w},${yBot.toFixed(2)}`
+		: `C ${w},${(yTop + topHalf * 0.36).toFixed(2)} ${x.toFixed(2)},${(apexY - topHalf * 0.48).toFixed(2)} ${x.toFixed(2)},${apexY.toFixed(2)} C ${x.toFixed(2)},${(apexY + botHalf * 0.48).toFixed(2)} ${w},${(yBot - botHalf * 0.36).toFixed(2)} ${w},${yBot.toFixed(2)}`;
 	const clip = `M ${tl},0 L ${w - tr},0 Q ${w},0 ${w},${tr} L ${w},${yTop.toFixed(2)} ${dentDown} L ${w},${h - br} Q ${w},${h} ${w - br},${h} L ${bl},${h} Q 0,${h} 0,${h - bl} L 0,${tl} Q 0,0 ${tl},0 Z`;
 	const edge = `M ${w},${yTop.toFixed(2)} ${dentDown}`;
-	return { clip, edge, apexX: x, apexY: yMid };
+	return { clip, edge, apexX: x, apexY };
 };
 
-const dentSpring = (u) => {
-	if (u <= 0 || u >= 1) return 0;
-	if (u < 0.22) {
-		const p = u / 0.22;
-		return 1 - (1 - p) * (1 - p);
+const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const easeOutCubic = (t) => 1 - (1 - t) ** 3;
+const easeInQuad = (t) => t * t;
+
+const sampleNudgeX = (ms, kissDist, indentMax) => {
+	const peak1 = kissDist + indentMax * 0.85;
+	const peak2 = kissDist + indentMax * 1.05;
+	const restMid = Math.max(-2, kissDist * 0.18);
+
+	if (ms < 150) {
+		return -7 * easeInOut(ms / 150);
 	}
-	const q = (u - 0.22) / 0.78;
-	return Math.exp(-3.4 * q) * Math.cos(q * Math.PI * 1.65);
+	if (ms < 310) {
+		const p = (ms - 150) / 160;
+		return -7 + (peak1 + 7) * easeInQuad(p);
+	}
+	if (ms < 365) {
+		const p = (ms - 310) / 55;
+		return peak1 + Math.sin(p * Math.PI) * 1.5;
+	}
+	if (ms < 520) {
+		const p = (ms - 365) / 155;
+		return peak1 + (restMid - peak1) * easeOutCubic(p);
+	}
+	if (ms < 670) {
+		const p = (ms - 520) / 150;
+		return restMid + (peak2 - restMid) * easeInQuad(p);
+	}
+	if (ms < 735) {
+		const p = (ms - 670) / 65;
+		return peak2 + Math.sin(p * Math.PI) * 1.8;
+	}
+	if (ms < 1080) {
+		const p = (ms - 735) / 345;
+		return peak2 * (1 - easeOutCubic(p));
+	}
+	return 0;
 };
 
 export const measureStageClearance = (hostEl, anchors = {}) => {
@@ -146,29 +219,18 @@ const SKIP_TEXT_PARENTS = new Set(['CODE', 'PRE', 'SVG', 'INPUT', 'TEXTAREA', 'B
 export const createChoreographer = (hostEl) => {
 	let anchors = {};
 	let activeAnim = null;
-	let bubbleTimers = [];
-	let dentCleanup = null;
+	let nudgeCleanup = null;
 	let letterCleanup = null;
 
-	const clearBubbleTimers = () => {
-		for (const id of bubbleTimers) clearTimeout(id);
-		bubbleTimers = [];
-	};
-
-	const clearSurfaceEffects = () => {
-		if (dentCleanup) {
-			dentCleanup();
-			dentCleanup = null;
+	const clearAll = () => {
+		if (nudgeCleanup) {
+			nudgeCleanup();
+			nudgeCleanup = null;
 		}
 		if (letterCleanup) {
 			letterCleanup();
 			letterCleanup = null;
 		}
-	};
-
-	const stop = () => {
-		clearBubbleTimers();
-		clearSurfaceEffects();
 		if (activeAnim) {
 			activeAnim.cancel();
 			activeAnim = null;
@@ -181,107 +243,6 @@ export const createChoreographer = (hostEl) => {
 		const a = boxOf(hostEl);
 		const b = boxOf(anchors.message);
 		return b.x >= a.x ? 1 : -1;
-	};
-
-	const triggerWallDent = (surface, contactY, side, kind, strength) => {
-		if (dentCleanup) {
-			dentCleanup();
-			dentCleanup = null;
-		}
-		if (!(surface instanceof HTMLElement)) return;
-		const rect = surface.getBoundingClientRect();
-		const w = rect.width;
-		const h = rect.height;
-		if (w < 40 || h < 28) return;
-
-		const st = getComputedStyle(surface);
-		const radii = {
-			tl: parseFloat(st.borderTopLeftRadius) || 0,
-			tr: parseFloat(st.borderTopRightRadius) || 0,
-			br: parseFloat(st.borderBottomRightRadius) || 0,
-			bl: parseFloat(st.borderBottomLeftRadius) || 0,
-		};
-		const borderW = parseFloat(side === 1 ? st.borderLeftWidth : st.borderRightWidth) || 1;
-		const borderCol = (side === 1 ? st.borderLeftColor : st.borderRightColor) || 'rgba(128,128,128,0.35)';
-		const hostH = hostEl?.offsetHeight || 56;
-		const span = Math.min(Math.max(28, hostH * 0.72), h * 0.48);
-		const cy = Math.max(span * 0.65, Math.min(h - span * 0.65, contactY - rect.top));
-		const maxDepth = (kind === 'ghost' ? 14 : 24) * strength;
-		const angular = kind === 'mesh';
-
-		const prevClip = surface.style.clipPath;
-		const prevPos = surface.style.position;
-		const wasStatic = st.position === 'static';
-		if (wasStatic) surface.style.position = 'relative';
-
-		const svgNS = 'http://www.w3.org/2000/svg';
-		const overlay = document.createElementNS(svgNS, 'svg');
-		overlay.setAttribute('width', String(Math.ceil(w)));
-		overlay.setAttribute('height', String(Math.ceil(h)));
-		overlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
-		overlay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:20;';
-
-		const glow = document.createElementNS(svgNS, 'circle');
-		glow.setAttribute('r', String(Math.round(span * 0.72)));
-		glow.setAttribute('fill', kind === 'ghost' ? 'rgba(147,197,253,0.22)' : 'rgba(255,255,255,0.28)');
-		glow.setAttribute('opacity', '0');
-
-		const strokePath = document.createElementNS(svgNS, 'path');
-		strokePath.setAttribute('fill', 'none');
-		strokePath.setAttribute('stroke', borderCol);
-		strokePath.setAttribute('stroke-width', String(Math.max(1.5, borderW)));
-		strokePath.setAttribute('stroke-linecap', 'round');
-
-		overlay.appendChild(glow);
-		overlay.appendChild(strokePath);
-		surface.appendChild(overlay);
-
-		let rafId = 0;
-		const t0 = performance.now();
-		const dur = 640;
-
-		const cleanup = () => {
-			if (rafId) {
-				cancelAnimationFrame(rafId);
-				rafId = 0;
-			}
-			surface.style.clipPath = prevClip;
-			if (wasStatic) surface.style.position = prevPos;
-			overlay.remove();
-			if (dentCleanup === cleanup) dentCleanup = null;
-		};
-		dentCleanup = cleanup;
-
-		const renderAt = (now) => {
-			const u = (now - t0) / dur;
-			if (u >= 1) {
-				cleanup();
-				return false;
-			}
-			const amp = dentSpring(u);
-			const d = Math.max(-3.5, maxDepth * amp);
-			if (d > 0.25) {
-				const { clip, edge, apexX, apexY } = buildDentPaths(w, h, radii, side, cy, span, d, angular);
-				surface.style.clipPath = `path("${clip}")`;
-				strokePath.setAttribute('d', edge);
-				strokePath.setAttribute('opacity', String(Math.min(1, d / 2.5)));
-				glow.setAttribute('cx', apexX.toFixed(1));
-				glow.setAttribute('cy', apexY.toFixed(1));
-				glow.setAttribute('opacity', String(Math.max(0, Math.min(0.85, (d / maxDepth) * 0.72))));
-			} else {
-				surface.style.clipPath = prevClip;
-				strokePath.setAttribute('opacity', '0');
-				glow.setAttribute('opacity', '0');
-			}
-			return true;
-		};
-
-		const frame = (now) => {
-			if (renderAt(now)) {
-				rafId = requestAnimationFrame(frame);
-			}
-		};
-		rafId = requestAnimationFrame(frame);
 	};
 
 	const triggerLetterShockwave = (surface, contactX, contactY, side, kind, strength) => {
@@ -302,7 +263,7 @@ export const createChoreographer = (hostEl) => {
 			let p = node.parentElement;
 			let skip = false;
 			while (p && p !== surface) {
-				if (SKIP_TEXT_PARENTS.has(p.tagName)) {
+				if (SKIP_TEXT_PARENTS.has(p.tagName) || p.getAttribute('aria-hidden') === 'true') {
 					skip = true;
 					break;
 				}
@@ -314,17 +275,18 @@ export const createChoreographer = (hostEl) => {
 			if (nr.width < 1 || nr.height < 1) continue;
 			const distY = contactY < nr.top ? nr.top - contactY : contactY > nr.bottom ? contactY - nr.bottom : 0;
 			const distX = side === 1 ? Math.max(0, nr.left - contactX) : Math.max(0, contactX - nr.right);
-			if (distY <= 92 && distX <= 190) {
-				hitNodes.push(node);
+			if (distY <= 78 && distX <= 200) {
+				hitNodes.push({ node, score: Math.hypot(distX, distY * 1.4) });
 			}
 		}
 		if (!hitNodes.length) return;
+		hitNodes.sort((a, b) => a.score - b.score);
 
 		const restores = [];
 		const animTargets = [];
-		let budget = 54;
+		let budget = 64;
 
-		for (const textNode of hitNodes) {
+		for (const { node: textNode } of hitNodes) {
 			if (budget <= 0) break;
 			const parent = textNode.parentNode;
 			if (!parent) continue;
@@ -354,7 +316,7 @@ export const createChoreographer = (hostEl) => {
 				const wDistY = contactY < wr.top ? wr.top - contactY : contactY > wr.bottom ? contactY - wr.bottom : 0;
 				const wDistX = side === 1 ? Math.max(0, wr.left - contactX) : Math.max(0, contactX - wr.right);
 
-				if (budget > 0 && wDistY <= 88 && wDistX <= 185) {
+				if (budget > 0 && wDistY <= 68 && wDistX <= 195) {
 					const wordSpan = document.createElement('span');
 					wordSpan.style.display = 'inline-block';
 					wordSpan.style.whiteSpace = 'nowrap';
@@ -373,7 +335,7 @@ export const createChoreographer = (hostEl) => {
 						sp.style.display = 'inline-block';
 						sp.style.willChange = 'transform';
 						wordSpan.appendChild(sp);
-						if (dist <= 195 && budget > 0) {
+						if (dist <= 220 && budget > 0) {
 							nodeSpans.push({ sp, dx, dy, dist, idx });
 							budget -= 1;
 						}
@@ -416,68 +378,230 @@ export const createChoreographer = (hostEl) => {
 		letterCleanup = cleanup;
 
 		let maxEnd = 0;
-		for (const { sp, dx, dy, dist, idx } of animTargets) {
-			const falloff = Math.exp(-dist / 86) * strength;
+		for (const { sp, dy, dist, idx } of animTargets) {
+			const falloff = Math.exp(-dist / 105) * strength;
 			if (falloff < 0.04) continue;
-			const delay = Math.round(Math.min(165, dist * 1.1));
-			const dur = 520;
+			const delay = Math.round(Math.min(150, dist * 0.95));
+			const dur = 500;
 			maxEnd = Math.max(maxEnd, delay + dur);
 
 			let tx;
 			let ty;
 			let rot;
 			if (kind === 'ghost') {
-				tx = side * falloff * 5.5;
-				ty = -falloff * (8.5 + (idx % 3) * 2.4);
-				rot = (idx % 2 ? 1 : -1) * falloff * 8;
+				tx = side * falloff * 7;
+				ty = -falloff * (10 + (idx % 3) * 2.8);
+				rot = (idx % 2 ? 1 : -1) * falloff * 10;
 			} else {
-				tx = side * falloff * (14.5 + (dist < 42 ? 4.5 : 0));
-				ty = (dy / Math.max(20, dist)) * falloff * 7.5 + (idx % 2 ? -1.8 : 1.8) * falloff;
-				rot = (dy >= 0 ? 1 : -1) * side * falloff * (kind === 'mesh' ? 15 : 11.5);
+				tx = side * falloff * (18 + (dist < 50 ? 6 : 0));
+				ty = (dy / Math.max(20, dist)) * falloff * 9 + (idx % 2 ? -2.2 : 2.2) * falloff;
+				rot = (dy >= 0 ? 1 : -1) * side * falloff * (kind === 'mesh' ? 18 : 13);
 			}
 
 			sp.animate(
 				[
 					{ transform: 'translate3d(0px, 0px, 0) rotate(0deg)' },
-					{ transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg)`, offset: 0.24 },
-					{ transform: `translate3d(${(-tx * 0.22).toFixed(1)}px, ${(-ty * 0.18).toFixed(1)}px, 0) rotate(${(-rot * 0.22).toFixed(1)}deg)`, offset: 0.62 },
+					{ transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg)`, offset: 0.22 },
+					{ transform: `translate3d(${(-tx * 0.24).toFixed(1)}px, ${(-ty * 0.2).toFixed(1)}px, 0) rotate(${(-rot * 0.24).toFixed(1)}deg)`, offset: 0.6 },
 					{ transform: 'translate3d(0px, 0px, 0) rotate(0deg)' },
 				],
-				{ duration: dur, delay, easing: 'cubic-bezier(0.22, 1.35, 0.36, 1)' },
+				{ duration: dur, delay, easing: 'cubic-bezier(0.22, 1.38, 0.36, 1)' },
 			);
 		}
 
-		restoreTimer = setTimeout(cleanup, maxEnd + 70);
+		restoreTimer = setTimeout(cleanup, maxEnd + 80);
 	};
 
-	const impactBubble = (side, kind, strength = 1) => {
-		const target = anchors.message;
-		if (!(target instanceof HTMLElement)) return;
-		const surface = resolveBubbleSurface(target, hostEl);
-		if (!surface) return;
-		const hr = hostEl ? hostEl.getBoundingClientRect() : surface.getBoundingClientRect();
-		const sr = surface.getBoundingClientRect();
-		const contactX = side === 1 ? sr.left : sr.right;
-		const contactY = Math.max(sr.top + 18, Math.min(sr.bottom - 18, hr.top + hr.height / 2));
+	const runCoupledNudge = (kind, bubbleOk) => {
+		const target = bubbleOk && anchors.message instanceof HTMLElement ? anchors.message : null;
+		const surface = target ? resolveBubbleSurface(target, hostEl) : null;
+		const side = sideToMessage();
 
-		triggerWallDent(surface, contactY, side, kind, strength);
-		triggerLetterShockwave(surface, contactX, contactY, side, kind, strength);
+		const hr = hostEl.getBoundingClientRect();
+		const ow = Math.max(1, hostEl.offsetWidth || hr.width);
+		const sx = Math.max(0.25, hr.width / ow);
+		const orbCx = hr.left + hr.width / 2;
+		const orbCy = hr.top + hr.height / 2;
+		const orbR = Math.min(hr.width, hr.height) * 0.36;
 
-		if (typeof surface.animate === 'function') {
-			const px = (2.2 * strength * side).toFixed(1);
-			surface.animate(
-				[
-					{ transform: 'translate3d(0px, 0px, 0)' },
-					{ transform: `translate3d(${px}px, 0px, 0)`, offset: 0.25 },
-					{ transform: 'translate3d(0px, 0px, 0)' },
-				],
-				{ duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-			);
+		let kissDist = 14;
+		let indentMax = kind === 'ghost' ? 11 : 18;
+		let surfaceState = null;
+
+		if (surface) {
+			const sr = surface.getBoundingClientRect();
+			const rawKissScreen = side === 1 ? sr.left - (orbCx + orbR) : orbCx - orbR - sr.right;
+			kissDist = Math.max(2, Math.min(64, rawKissScreen / sx));
+			indentMax = (kind === 'ghost' ? 12 : 20) / sx;
+
+			const st = getComputedStyle(surface);
+			const radii = {
+				tl: parseFloat(st.borderTopLeftRadius) || 0,
+				tr: parseFloat(st.borderTopRightRadius) || 0,
+				br: parseFloat(st.borderBottomRightRadius) || 0,
+				bl: parseFloat(st.borderBottomLeftRadius) || 0,
+			};
+			const border = resolveBorderStyle(surface, side);
+			const w = sr.width;
+			const h = sr.height;
+			const span = Math.min(Math.max(30, hr.height * 0.68), h * 0.48);
+			const cy = Math.max(16, Math.min(h - 16, orbCy - sr.top));
+			const contactX = side === 1 ? sr.left : sr.right;
+			const contactY = sr.top + cy;
+
+			const prevClip = surface.style.clipPath;
+			const prevPos = surface.style.position;
+			const wasStatic = st.position === 'static';
+			if (wasStatic) surface.style.position = 'relative';
+
+			const svgNS = 'http://www.w3.org/2000/svg';
+			const overlay = document.createElementNS(svgNS, 'svg');
+			overlay.setAttribute('width', String(Math.ceil(w)));
+			overlay.setAttribute('height', String(Math.ceil(h)));
+			overlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
+			overlay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:20;';
+
+			const glow = document.createElementNS(svgNS, 'circle');
+			glow.setAttribute('r', String(Math.round(span * 0.68)));
+			glow.setAttribute('fill', kind === 'ghost' ? 'rgba(147,197,253,0.24)' : 'rgba(255,255,255,0.28)');
+			glow.setAttribute('opacity', '0');
+
+			const strokePath = document.createElementNS(svgNS, 'path');
+			strokePath.setAttribute('fill', 'none');
+			strokePath.setAttribute('stroke', border.color);
+			strokePath.setAttribute('stroke-width', String(border.width));
+			strokePath.setAttribute('stroke-linecap', 'round');
+			strokePath.setAttribute('opacity', '0');
+
+			overlay.appendChild(glow);
+			overlay.appendChild(strokePath);
+			surface.appendChild(overlay);
+
+			surfaceState = {
+				surface,
+				w,
+				h,
+				radii,
+				span,
+				cy,
+				contactX,
+				contactY,
+				angular: kind === 'mesh',
+				prevClip,
+				prevPos,
+				wasStatic,
+				overlay,
+				glow,
+				strokePath,
+			};
 		}
+
+		const liftTarget = hostEl.closest('button') || hostEl;
+		const prevZ = liftTarget instanceof HTMLElement ? liftTarget.style.zIndex : '';
+		if (liftTarget instanceof HTMLElement) liftTarget.style.zIndex = '30';
+
+		let rafId = 0;
+		const t0 = performance.now();
+		const totalDur = 1180;
+		let wallD = 0;
+		let wallV = 0;
+		let lastNow = t0;
+		let beat1Hit = false;
+		let beat2Hit = false;
+
+		const cleanup = () => {
+			if (rafId) {
+				cancelAnimationFrame(rafId);
+				rafId = 0;
+			}
+			hostEl.style.transform = '';
+			if (liftTarget instanceof HTMLElement) liftTarget.style.zIndex = prevZ;
+			if (surfaceState) {
+				surfaceState.surface.style.clipPath = surfaceState.prevClip;
+				if (surfaceState.wasStatic) surfaceState.surface.style.position = surfaceState.prevPos;
+				surfaceState.overlay.remove();
+			}
+			if (nudgeCleanup === cleanup) nudgeCleanup = null;
+		};
+		nudgeCleanup = cleanup;
+
+		const frame = (now) => {
+			const ms = now - t0;
+			const dt = Math.min(0.033, Math.max(0.001, (now - lastNow) / 1000));
+			lastNow = now;
+
+			const xLocal = sampleNudgeX(ms, kissDist, indentMax);
+			const penLocal = Math.max(0, xLocal - kissDist);
+			const penScreen = penLocal * sx;
+
+			const squashRatio = Math.min(0.14, (penLocal / Math.max(1, indentMax)) * 0.13);
+			const scX = 1 - squashRatio;
+			const scY = 1 + squashRatio;
+			const leanDeg = side * Math.max(-6, Math.min(8, (xLocal / Math.max(1, kissDist + indentMax)) * 7));
+			hostEl.style.transform = `translate3d(${(side * xLocal).toFixed(2)}px, 0px, 0) scale(${scX.toFixed(3)}, ${scY.toFixed(3)}) rotate(${leanDeg.toFixed(2)}deg)`;
+
+			if (surfaceState) {
+				if (penScreen >= wallD) {
+					wallD = penScreen;
+					wallV = 0;
+				} else {
+					const kSpring = 210;
+					const damping = 16;
+					const accel = -kSpring * wallD - damping * wallV;
+					wallV += accel * dt;
+					wallD += wallV * dt;
+					if (wallD < 0 && wallD < -3) wallD = -3;
+				}
+
+				if (!beat1Hit && ms < 450 && penScreen > 3) {
+					beat1Hit = true;
+					triggerLetterShockwave(surfaceState.surface, surfaceState.contactX, surfaceState.contactY, side, kind, 0.9);
+				}
+				if (!beat2Hit && ms >= 520 && penScreen > 3) {
+					beat2Hit = true;
+					triggerLetterShockwave(surfaceState.surface, surfaceState.contactX, surfaceState.contactY, side, kind, 1.15);
+				}
+
+				if (wallD > 0.35) {
+					const { clip, edge, apexX, apexY } = buildDentPaths(
+						surfaceState.w,
+						surfaceState.h,
+						surfaceState.radii,
+						side,
+						surfaceState.cy,
+						surfaceState.span,
+						wallD,
+						surfaceState.angular,
+					);
+					surfaceState.surface.style.clipPath = `path("${clip}")`;
+					surfaceState.strokePath.setAttribute('d', edge);
+					surfaceState.strokePath.setAttribute('opacity', String(Math.min(1, wallD / 2)));
+					surfaceState.glow.setAttribute('cx', apexX.toFixed(1));
+					surfaceState.glow.setAttribute('cy', apexY.toFixed(1));
+					surfaceState.glow.setAttribute('opacity', String(Math.min(0.75, (wallD / Math.max(1, indentMax * sx)) * 0.7)));
+				} else {
+					surfaceState.surface.style.clipPath = surfaceState.prevClip;
+					surfaceState.strokePath.setAttribute('opacity', '0');
+					surfaceState.glow.setAttribute('opacity', '0');
+				}
+			}
+
+			if (ms >= totalDur && Math.abs(wallD) < 0.3 && Math.abs(wallV) < 2) {
+				cleanup();
+				return;
+			}
+			if (ms >= totalDur + 360) {
+				cleanup();
+				return;
+			}
+			rafId = requestAnimationFrame(frame);
+		};
+
+		rafId = requestAnimationFrame(frame);
 	};
 
 	const playForActivity = (activity, reducedMotion, opts = {}) => {
-		stop();
+		clearAll();
 		if (reducedMotion || !hostEl || typeof hostEl.animate !== 'function') return;
 		const bubbleOk = opts.bubbleInteraction !== false;
 		const kind = opts.kind || 'glass';
@@ -498,24 +622,7 @@ export const createChoreographer = (hostEl) => {
 			return;
 		}
 		if (activity === 'nudge') {
-			const side = sideToMessage();
-			const reach = Math.min(26, Math.max(16, hostEl.offsetWidth * 0.34));
-			activeAnim = hostEl.animate(
-				[
-					{ transform: 'translate3d(0px, 0px, 0) scale(1, 1) rotate(0deg)', offset: 0 },
-					{ transform: `translate3d(${(-side * 4).toFixed(1)}px, -1px, 0) scale(0.95, 1.05) rotate(${-side * 5}deg)`, offset: 0.14 },
-					{ transform: `translate3d(${(side * reach).toFixed(1)}px, -1px, 0) scale(0.91, 1.09) rotate(${side * 6}deg)`, offset: 0.27 },
-					{ transform: `translate3d(${(-side * 3).toFixed(1)}px, 0px, 0) scale(1.03, 0.97) rotate(${-side * 2}deg)`, offset: 0.44 },
-					{ transform: `translate3d(${(side * (reach + 2)).toFixed(1)}px, -1px, 0) scale(0.89, 1.11) rotate(${side * 7}deg)`, offset: 0.57 },
-					{ transform: `translate3d(${(-side * 2).toFixed(1)}px, 0px, 0) scale(1.02, 0.98) rotate(0deg)`, offset: 0.78 },
-					{ transform: 'translate3d(0px, 0px, 0) scale(1, 1) rotate(0deg)', offset: 1 },
-				],
-				{ duration: 980, easing: 'ease-in-out' },
-			);
-			if (bubbleOk && anchors.message instanceof Element) {
-				bubbleTimers.push(setTimeout(() => impactBubble(side, kind, 0.85), 240));
-				bubbleTimers.push(setTimeout(() => impactBubble(side, kind, 1.1), 540));
-			}
+			runCoupledNudge(kind, bubbleOk);
 			return;
 		}
 		if (activity === 'done') {
@@ -552,8 +659,6 @@ export const createChoreographer = (hostEl) => {
 
 	const playForAffect = (mood, reducedMotion, opts = {}) => {
 		if (reducedMotion || !hostEl || typeof hostEl.animate !== 'function') return;
-		const bubbleOk = opts.bubbleInteraction !== false;
-		const kind = opts.kind || 'glass';
 		const side = sideToMessage();
 		if (mood === 'confused') {
 			activeAnim = hostEl.animate(
@@ -585,9 +690,6 @@ export const createChoreographer = (hostEl) => {
 				],
 				{ duration: 580, easing: 'ease-out' },
 			);
-			if (bubbleOk && anchors.message instanceof Element) {
-				impactBubble(side, kind, 0.45);
-			}
 		}
 	};
 
@@ -602,6 +704,6 @@ export const createChoreographer = (hostEl) => {
 		},
 		playForActivity,
 		playForAffect,
-		destroy: stop,
+		destroy: clearAll,
 	};
 };
