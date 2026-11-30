@@ -135,8 +135,9 @@ export const applySkin = (ctx, src, skinId, seed, onDark, scratch, darkGround = 
 	}
 
 	if (skinId === 'sketch') {
-		const ink = onDark ? '#f2efe6' : '#181a20';
-		const d = Math.max(1.2, minDim * 0.008);
+		const ink = onDark ? '#f2efe6' : '#14161c';
+		const outline = Math.max(1.2, minDim * 0.0055);
+		const sil = drawTinted(scratch, 'sketchSil', src, ink, w, h, false);
 
 		const mono = ensureBuf(scratch, 'sketchMono', w, h);
 		const mc = mono.ctx;
@@ -149,13 +150,16 @@ export const applySkin = (ctx, src, skinId, seed, onDark, scratch, darkGround = 
 		mc.fillStyle = '#808080';
 		mc.fillRect(0, 0, w, h);
 		mc.globalCompositeOperation = 'overlay';
-		mc.fillStyle = onDark ? '#d8d5cc' : '#3a3d46';
+		mc.globalAlpha = onDark ? 0.55 : 0.42;
+		mc.fillStyle = onDark ? '#e6e3da' : '#262933';
 		mc.fillRect(0, 0, w, h);
 		mc.globalCompositeOperation = 'source-atop';
 		const pat = mc.createPattern(getHatchTile(ink), 'repeat');
 		if (pat) {
+			const patScale = Math.max(0.65, minDim / 320);
+			pat.setTransform(new DOMMatrix().scale(patScale, patScale));
 			mc.fillStyle = pat;
-			mc.globalAlpha = 0.92;
+			mc.globalAlpha = onDark ? 0.36 : 0.28;
 			mc.fillRect(0, 0, w, h);
 		}
 		mc.globalCompositeOperation = 'destination-in';
@@ -164,11 +168,12 @@ export const applySkin = (ctx, src, skinId, seed, onDark, scratch, darkGround = 
 		mc.globalCompositeOperation = 'source-over';
 
 		ctx.save();
-		ctx.globalAlpha = 0.28;
-		ctx.drawImage(mono.canvas, d, -d * 0.7);
-		ctx.globalAlpha = 0.22;
-		ctx.drawImage(mono.canvas, -d * 0.7, d * 0.6);
-		ctx.globalAlpha = 0.96;
+		ctx.globalAlpha = onDark ? 0.46 : 0.58;
+		ctx.drawImage(sil, outline, 0);
+		ctx.drawImage(sil, -outline, 0);
+		ctx.drawImage(sil, 0, outline);
+		ctx.drawImage(sil, 0, -outline);
+		ctx.globalAlpha = 1;
 		ctx.drawImage(mono.canvas, 0, 0);
 		ctx.restore();
 		return;

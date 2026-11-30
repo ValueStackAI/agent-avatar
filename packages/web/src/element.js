@@ -23,10 +23,12 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 	const mountEntity = () => {
 		if (entity) entity.destroy();
 		const spec = toEngineSpec(desc, { dark, fps: options.fps ?? 0, seed: options.seed ?? 101 });
+		const box = Math.max(container.offsetWidth || 0, container.offsetHeight || 0);
+		const framing = options.framing || (box > 0 && box <= 128 ? 'thumb' : 'full');
 		entity = createEntity(container, spec, {
 			activity: engineActivityOf(activity),
 			mood: 'neutral',
-			framing: options.framing || 'full',
+			framing,
 			reducedMotion: reducedMotion || paused,
 		});
 	};

@@ -71,7 +71,7 @@ export declare const createAvatarController: (
 		dark?: boolean;
 		activity?: AvatarActivity;
 		reducedMotion?: boolean;
-		framing?: 'full' | 'bust' | 'head';
+		framing?: 'full' | 'head' | 'thumb';
 		autoPause?: boolean;
 		doneSettleMs?: number;
 		nudgeAfterMs?: number;

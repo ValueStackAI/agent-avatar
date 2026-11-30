@@ -5953,9 +5953,16 @@ const advanceInst = (I, t, dt, ignoreVis) => {
 	if (!ignoreVis && !I.visible) return;
 	const rw = I.el.offsetWidth, rh = I.el.offsetHeight;
 	if (rw < 2 || rh < 2) return;
-	const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(rw * dpr), h = Math.round(rh * dpr);
+	const rect = I.el.getBoundingClientRect();
+	const cssW = Math.max(rw, rect.width || 0);
+	const cssH = Math.max(rh, rect.height || 0);
+	const baseDpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+	const minDimCss = Math.max(1, Math.min(cssW, cssH));
+	const renderScale = Math.max(baseDpr, 320 / minDimCss);
+	const w = Math.min(768, Math.round(cssW * renderScale));
+	const h = Math.min(768, Math.round(cssH * renderScale));
 	if (I.out.width !== w || I.out.height !== h) { I.out.width = w; I.out.height = h; I.dirty = true; I.lastStep = -1; }
-	I.dpr = dpr;
+	I.dpr = Math.min(3, Math.max(1, w / Math.max(1, cssW)));
 	step(I, t, dt);
 	const skinId = I.spec.skin || 'live';
 	const fps = I.spec.fps != null ? I.spec.fps : skinMeta(skinId).fps;
