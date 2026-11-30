@@ -67,7 +67,7 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 			gaze,
 			clearOneShots: true,
 		});
-		choreo.playForActivity(next, reducedMotion, { bubbleInteraction: isBubbleInteraction() });
+		choreo.playForActivity(next, reducedMotion, { bubbleInteraction: isBubbleInteraction(), kind: desc.kind });
 		syncStage();
 	};
 
@@ -113,7 +113,7 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 		if (affectResetTimer) clearTimeout(affectResetTimer);
 		entity.set({ mood });
 		entity.play(play);
-		choreo.playForAffect(mood, reducedMotion, { bubbleInteraction: isBubbleInteraction() });
+		choreo.playForAffect(mood, reducedMotion, { bubbleInteraction: isBubbleInteraction(), kind: desc.kind });
 		const ttl = opts.ttlMs ?? 1900;
 		if (ttl > 0) {
 			affectResetTimer = setTimeout(() => {

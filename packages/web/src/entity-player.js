@@ -3245,7 +3245,7 @@ const drawLiquid = (I, c, x, y, R, t) => {
 	}
 
 	const blinkK = clamp(I.blink, 0.07, 1);
-	const openK = clamp(v.pupil * M.open * (1 + surpK * 0.38 - v.red * 0.34 - confK * 0.14), 0.22, 1.35);
+	const openK = clamp(v.pupil * M.open * (1 + surpK * 0.38 + happyK * 0.12 - v.red * 0.34 - confK * 0.14), 0.22, 1.35);
 	const th = clamp(0.36 * openK * (0.28 + 0.72 * blinkK), 0.05, 0.62);
 	const icx = cx + r0 * Math.cos(th) * qx * 0.88;
 	const icy = cy + r0 * Math.cos(th) * qy * 0.88;
@@ -3264,7 +3264,7 @@ const drawLiquid = (I, c, x, y, R, t) => {
 	c.fill();
 
 	c.globalCompositeOperation = 'lighter';
-	const drawMeniscus = (Rr, th2) => (happyK > 0.04 ? smileRing(c, cx, cy, Rr, gVec, th2, clamp(happyK, 0, 1)) : globeRing(c, cx, cy, Rr, gVec, th2));
+	const drawMeniscus = (Rr, th2) => globeRing(c, cx, cy, Rr, gVec, th2);
 
 	c.beginPath();
 	const NF = 64;
