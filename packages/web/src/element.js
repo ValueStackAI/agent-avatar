@@ -65,6 +65,7 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 			activity: engineActivityOf(next),
 			mood: 'neutral',
 			gaze,
+			clearOneShots: true,
 		});
 		choreo.playForActivity(next, reducedMotion, { bubbleInteraction: isBubbleInteraction() });
 		syncStage();

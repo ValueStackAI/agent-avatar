@@ -679,11 +679,11 @@ const glassMods = (I, t) => {
 		M.dx -= w.thinking * side * 0.12; M.dy += w.thinking * 0.1;
 	}
 	if (w.working > 0.01) {
-
-		const f = fxOf(I, 'working'), u = mt(I, t, 'working'), k = w.working;
-		M.dx -= k * 0.38; M.dy -= k * 0.15;
-		const [gx, gy, fl] = workLook(f, u);
-		M.gx += k * gx; M.gy += k * gy; M.fl += k * fl * (I.rm ? 0 : 1);
+		const u = mt(I, t, 'working'), k = w.working;
+		M.dy += k * 0.04;
+		M.gx += k * Math.sin(u * 2.1) * 0.28;
+		M.gy += k * (-0.32 + Math.cos(u * 1.7) * 0.12);
+		M.fl += k * (0.14 + 0.1 * Math.sin(u * 4.2)) * (I.rm ? 0 : 1);
 	}
 
 	if (w.searching > 0.01 && fxOf(I, 'searching') === 'lens') M.open *= 1 + w.searching * 0.28;
@@ -874,29 +874,61 @@ const link = (I, c, x0, y0, x1, y1, R, run, go, a) => {
 const CARD_T = 2.4;
 const cardsAt = (u) => { const uu = Math.max(0, u), n = Math.floor(uu / CARD_T); return { i: n % 3, p: uu - n * CARD_T }; };
 const cardsSet = (I, c, x, y, R, u, k) => {
-	const F = flat(I), { i, p } = cardsAt(u), S = R * 1.02;
+	const dk = !!I.spec.onDark;
+	const minW = Math.max(1.1 * I.dpr, R * 0.022);
 	const cw = c.canvas?.width || 0;
-	const useNorth = ((I.stage && I.stage.northBias > 0.35) || (cw > 0 && cw - x < R * 2.2)) && y > R * 1.85;
-	const maxCx = cw ? cw - S * 0.66 - R * 0.2 : Infinity;
-	const cx = useNorth ? x : Math.min(x + R * 1.72, maxCx);
-	const cy = useNorth ? Math.max(S * 0.66 + 6, y - R * 1.72) : y - R * 0.08;
-	const inn = smooth(0, 0.25, p), out = smooth(2.1, 2.4, p), a = k * inn * (1 - out);
-	const ox = useNorth ? 0 : -(1 - inn) * R * 0.2 + out * R * 0.2;
-	const oy = useNorth ? (1 - inn) * R * 0.18 - out * R * 0.16 : 0;
-	const prog = clamp((p - 0.3) / 1.3, 0, 1), done = p >= 1.6, L = cx + ox - S / 2, T = cy + oy - S / 2;
-	if (useNorth) {
-		link(I, c, x, y - R * 1.04, cx, T + S + R * 0.06, R, u, done ? 0 : 1, a);
-	} else {
-		link(I, c, x + R * 1.08, y - R * 0.04, L - R * 0.08, cy, R, u, done ? 0 : 1, a);
+	const ch = c.canvas?.height || 0;
+	const hasNorth = !!(I.stage && I.stage.northBias > 0.35 && y > R * 1.65);
+
+	c.save();
+	c.globalCompositeOperation = dk ? 'lighter' : 'source-over';
+	c.lineCap = 'round';
+
+	const rings = [
+		{ tilt: -0.34, rx: R * 1.24, ry: R * 0.44, speed: 2.35, phase: 0, hue: 195 },
+		{ tilt: 0.42, rx: R * 1.18, ry: R * 0.38, speed: -1.85, phase: 2.1, hue: 295 },
+	];
+	for (const rg of rings) {
+		c.save();
+		c.translate(x, y);
+		c.rotate(rg.tilt + Math.sin(u * 0.7 + rg.phase) * 0.08);
+		const a0 = u * rg.speed + rg.phase;
+		c.strokeStyle = fxCol(I, rg.hue, dk ? 68 : 42, k * (dk ? 0.46 : 0.38));
+		c.lineWidth = Math.max(minW, R * 0.028);
+		c.beginPath();
+		c.ellipse(0, 0, rg.rx, rg.ry, 0, a0, a0 + Math.PI * 1.28);
+		c.stroke();
+
+		c.strokeStyle = fxCol(I, (rg.hue + 48) % 360, dk ? 82 : 48, k * (dk ? 0.78 : 0.64));
+		c.lineWidth = Math.max(minW * 1.15, R * 0.036);
+		c.beginPath();
+		c.ellipse(0, 0, rg.rx, rg.ry, 0, a0 + Math.PI * 0.85, a0 + Math.PI * 1.28);
+		c.stroke();
+
+		const nx = Math.cos(a0 + Math.PI * 1.28) * rg.rx;
+		const ny = Math.sin(a0 + Math.PI * 1.28) * rg.ry;
+		c.fillStyle = dk ? `rgba(255,255,255,${(k * 0.95).toFixed(3)})` : fxCol(I, rg.hue, 36, k * 0.92);
+		c.beginPath();
+		c.arc(nx, ny, Math.max(1.8 * I.dpr, R * 0.072), 0, TAU);
+		c.fill();
+		c.restore();
 	}
-	card(I, c, L, T, S, S, S * 0.16, a);
-	toolSign(I, c, i, cx + ox, cy + oy - S * 0.08, S * 0.4, F.ink, a);
-	const bw = S * 0.6, bh = Math.max(1.2 * I.dpr, S * 0.06);
-	bar(c, cx + ox - bw / 2, cy + oy + S * 0.28, bw, bh, F.soft, a);
-	bar(c, cx + ox - bw / 2, cy + oy + S * 0.28, bw * prog, bh, done ? F.ok : F.go, a * (prog > 0 ? 1 : 0));
-	if (done) badge(I, c, L + S - S * 0.02, T + S * 0.02, S * 0.17 * Math.max(0, backOut(clamp((p - 1.6) / 0.25, 0, 1))), a);
-	c.save(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = k;
-	for (let j = 0; j < 3; j++) { c.fillStyle = j === i ? F.ink : F.mid; c.beginPath(); c.arc(cx + (j - 1) * S * 0.16, T + S + S * 0.17, Math.max(0.8 * I.dpr, S * 0.035), 0, TAU); c.fill(); }
+
+	const sparkCount = hasNorth ? 5 : 3;
+	const riseMax = hasNorth ? Math.min(R * 1.55, y - R * 0.42) : R * 0.55;
+	for (let i = 0; i < sparkCount; i++) {
+		const ph = I.rm ? (i + 0.35) / sparkCount : (((u * 0.68 + i / sparkCount) % 1) + 1) % 1;
+		const fade = Math.sin(ph * Math.PI);
+		if (fade < 0.05) continue;
+		const spread = (hash(i, 19) - 0.5) * R * (hasNorth ? 0.85 : 1.1);
+		const sx = x + spread * (0.45 + 0.55 * ph) + Math.sin(ph * TAU + i * 1.7) * R * 0.1;
+		const sy = y - R * 0.92 - riseMax * ph;
+		const mx = R * 0.14 + 4;
+		const px = cw ? clamp(sx, mx, cw - mx) : sx;
+		const py = ch ? clamp(sy, mx, ch - mx) : sy;
+		const sz = R * (0.065 + 0.075 * fade);
+		star(I, c, px, py, sz, (190 + i * 52 + u * 40) % 360, k * fade * 0.9);
+	}
 	c.restore();
 };
 
@@ -1328,9 +1360,21 @@ const glassFx = (I, c, x, y, R, t, front) => {
 			const tip = (i) => (I.rm ? 0.15 * (i % 2 ? -1 : 1) : 0.22 * Math.sin(cf * 2.6 + i * 1.7));
 
 			const dir = (gx, gy) => { const l = Math.hypot(gx, gy) || 1; return [gx / l, gy / l]; };
+			const cw = c.canvas?.width || 0, ch = c.canvas?.height || 0;
+			const placeQ = (px, py, sz) => {
+				const m = Math.max(6, sz * 0.65);
+				return [cw ? clamp(px, m, cw - m) : px, ch ? clamp(py, m, ch - m) : py];
+			};
 			if (f === 'look') C_LOOK.forEach(([gx, gy, at], i) => {
-				const pin = Math.max(0, backOut(clamp((s - at + 0.04) / 0.3, 0, 1))), [ux, uy] = dir(gx, gy);
-				qmark(I, c, x + ux * R * 1.4, y + uy * R * 1.4 - R * 0.1, R * C_LOOK_S[i] * pin, e, tip(i));
+				const pin = Math.max(0, backOut(clamp((s - at + 0.04) / 0.3, 0, 1)));
+				let [ux, uy] = dir(gx, gy);
+				if (I.stage && I.stage.northBias > 0.35) {
+					ux = clamp(ux * 0.45, -0.42, 0.42);
+					uy = -Math.sqrt(Math.max(0.15, 1 - ux * ux));
+				}
+				const sz = R * C_LOOK_S[i] * pin;
+				const [qx, qy] = placeQ(x + ux * R * 1.42, y + uy * R * 1.42 - R * 0.12, sz);
+				qmark(I, c, qx, qy, sz, e, tip(i));
 			});
 			else if (f === 'trail') C_TRAIL.forEach((at, i) => {
 				const age = s - at;
@@ -6119,8 +6163,15 @@ export const createEntity = (el, spec, opts = {}) => {
 		get settings() { return I.spec; },
 		get state() { return { activity: I.act, mood: I.mood, gaze: I.gazeOverride }; },
 
-		set({ activity, again, mood, gaze, snap } = {}) {
+		set({ activity, again, mood, gaze, snap, clearOneShots } = {}) {
 			const now = nowSec();
+			if (clearOneShots) {
+				I.conT = -9;
+				I.hapT = -9;
+				I.surT = -9;
+				I.hopT = -9;
+				I.dirty = true;
+			}
 			if (mood !== undefined) {
 				I.mood = mood || 'neutral';
 				I.dirty = true;
