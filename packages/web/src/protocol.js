@@ -37,6 +37,14 @@ export const ACTIVITIES = [
 
 export const AFFECTS = ['happy', 'surprised', 'confused'];
 
+export const DEFAULT_AVATAR_BEHAVIOR = {
+	nudgeAfterMs: 20000,
+	dormantAfterMs: 60000,
+	doneSettleMs: 3000,
+	bubbleInteraction: true,
+	spatialStage: true,
+};
+
 const SEARCH_TOOL_PATTERN = /(search|web|rag|retriev|query|lookup|browse|find|fetch|scrape|research)/i;
 const HANDOFF_TOOL_PATTERN = /(handoff|delegate|subagent|workforce|transfer)/i;
 
@@ -63,6 +71,8 @@ export const normalizeDescriptor = (input = {}) => {
 	const meta = AVATAR_CATALOG.find((a) => a.id === input.kind) || AVATAR_CATALOG[0];
 	const style = AVATAR_STYLES.some((s) => s.id === input.style) ? input.style : 'live';
 	const opts = input.options || {};
+	const beh = input.behavior || {};
+	const numOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : fb);
 	const eyeStyle = opts.eyes && opts.eyes !== 'none' ? opts.eyes : 'none';
 	return {
 		protocol: PROTOCOL_VERSION,
@@ -73,6 +83,13 @@ export const normalizeDescriptor = (input = {}) => {
 			eyes: meta.canEyes ? eyeStyle : 'none',
 			eyeTint: opts.eyeTint === 'color' ? 'color' : 'mono',
 			faceFill: meta.canFill && opts.faceFill ? opts.faceFill : 'open',
+		},
+		behavior: {
+			nudgeAfterMs: numOr(beh.nudgeAfterMs, DEFAULT_AVATAR_BEHAVIOR.nudgeAfterMs),
+			dormantAfterMs: numOr(beh.dormantAfterMs, DEFAULT_AVATAR_BEHAVIOR.dormantAfterMs),
+			doneSettleMs: numOr(beh.doneSettleMs, DEFAULT_AVATAR_BEHAVIOR.doneSettleMs),
+			bubbleInteraction: beh.bubbleInteraction !== false,
+			spatialStage: beh.spatialStage !== false,
 		},
 		fallbackImageUrl: input.fallbackImageUrl || null,
 	};

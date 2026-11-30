@@ -18,6 +18,14 @@ export type AvatarAffect = 'happy' | 'surprised' | 'confused';
 
 export type AvatarPulse = 'typing' | 'token' | 'tool_hit' | 'handoff' | 'hop';
 
+export type AvatarBehavior = {
+	nudgeAfterMs?: number;
+	dormantAfterMs?: number;
+	doneSettleMs?: number;
+	bubbleInteraction?: boolean;
+	spatialStage?: boolean;
+};
+
 export type AvatarDescriptor = {
 	protocol?: 'agent-avatar/v1';
 	renderer?: 'entity-2d';
@@ -28,6 +36,7 @@ export type AvatarDescriptor = {
 		eyeTint?: 'mono' | 'color';
 		faceFill?: 'open' | 'globe' | 'obsidian' | 'nebula' | 'mesh' | 'frost';
 	};
+	behavior?: AvatarBehavior;
 	fallbackImageUrl?: string | null;
 };
 
@@ -50,6 +59,7 @@ export type AvatarController = {
 	pulse: (kind: AvatarPulse) => void;
 	setAttention: (target: string | Element | [number, number] | { x: number; y: number } | null) => void;
 	setAnchors: (anchors: Record<string, Element | null | undefined>) => void;
+	syncStage: () => void;
 	setEnvironment: (env: { dark?: boolean; reducedMotion?: boolean }) => void;
 	handleAgUiEvent: (event: AgUiEvent) => void;
 	connectAgUi: (url: string, init?: RequestInit & { body?: unknown }) => { abort: () => void; done: Promise<void> };
@@ -57,6 +67,7 @@ export type AvatarController = {
 };
 
 export declare const PROTOCOL_VERSION: 'agent-avatar/v1';
+export declare const DEFAULT_AVATAR_BEHAVIOR: Required<AvatarBehavior>;
 export declare const AVATAR_CATALOG: ReadonlyArray<{ id: AvatarKind; name: string; canEyes: boolean; canFill: boolean }>;
 export declare const AVATAR_STYLES: ReadonlyArray<{ id: AvatarStyle; name: string }>;
 export declare const ACTIVITIES: ReadonlyArray<AvatarActivity>;
@@ -72,6 +83,8 @@ export declare const createAvatarController: (
 		activity?: AvatarActivity;
 		reducedMotion?: boolean;
 		framing?: 'full' | 'head' | 'thumb';
+		spatialStage?: boolean;
+		bubbleInteraction?: boolean;
 		autoPause?: boolean;
 		doneSettleMs?: number;
 		nudgeAfterMs?: number;

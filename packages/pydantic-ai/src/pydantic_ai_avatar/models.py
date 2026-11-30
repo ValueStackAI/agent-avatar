@@ -32,6 +32,16 @@ class AvatarOptions(BaseModel):
     face_fill: AvatarFaceFill = Field(default="open", alias="faceFill")
 
 
+class AvatarBehavior(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    nudge_after_ms: int = Field(default=20000, alias="nudgeAfterMs", ge=0)
+    dormant_after_ms: int = Field(default=60000, alias="dormantAfterMs", ge=0)
+    done_settle_ms: int = Field(default=3000, alias="doneSettleMs", ge=0)
+    bubble_interaction: bool = Field(default=True, alias="bubbleInteraction")
+    spatial_stage: bool = Field(default=True, alias="spatialStage")
+
+
 class AvatarDescriptor(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -40,9 +50,10 @@ class AvatarDescriptor(BaseModel):
     kind: AvatarKind = "glass"
     style: AvatarStyle = "live"
     options: AvatarOptions = Field(default_factory=AvatarOptions)
+    behavior: AvatarBehavior = Field(default_factory=AvatarBehavior)
     fallback_image_url: str | None = Field(default=None, alias="fallbackImageUrl")
 
-    def to_wire(self) -> dict[str, str | dict[str, str] | None]:
+    def to_wire(self) -> dict[str, str | dict[str, str | int | bool] | None]:
         return self.model_dump(by_alias=True, exclude_none=True)
 
 

@@ -17,8 +17,32 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 	let paused = false;
 	let entity = null;
 	let affectResetTimer = 0;
+	let nudgeTimer = 0;
+	let nudgeSettleTimer = 0;
+	let dormantTimer = 0;
 
 	const choreo = createChoreographer(container);
+
+	const isSpatialStage = () => (options.spatialStage ?? desc.behavior.spatialStage) !== false;
+	const isBubbleInteraction = () => (options.bubbleInteraction ?? desc.behavior.bubbleInteraction) !== false;
+
+	const clearWaitingTimers = () => {
+		if (nudgeTimer) { clearTimeout(nudgeTimer); nudgeTimer = 0; }
+		if (nudgeSettleTimer) { clearTimeout(nudgeSettleTimer); nudgeSettleTimer = 0; }
+		if (dormantTimer) { clearTimeout(dormantTimer); dormantTimer = 0; }
+	};
+
+	const syncStage = () => {
+		if (!entity) return;
+		if (!isSpatialStage()) {
+			entity.setStagePad({ top: 0, right: 0, bottom: 0, left: 0 });
+			return;
+		}
+		if (container && getComputedStyle(container).position === 'static') {
+			container.style.position = 'relative';
+		}
+		entity.setStagePad(choreo.measureStage());
+	};
 
 	const mountEntity = () => {
 		if (entity) entity.destroy();
@@ -31,13 +55,55 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 			framing,
 			reducedMotion: reducedMotion || paused,
 		});
+		syncStage();
+	};
+
+	const applyVisualActivity = (next) => {
+		if (affectResetTimer) { clearTimeout(affectResetTimer); affectResetTimer = 0; }
+		const gaze = next === 'reading' ? choreo.resolveAttention('composer') : null;
+		entity?.set({
+			activity: engineActivityOf(next),
+			mood: 'neutral',
+			gaze,
+		});
+		choreo.playForActivity(next, reducedMotion, { bubbleInteraction: isBubbleInteraction() });
+		syncStage();
+	};
+
+	const scheduleWaitingCadence = () => {
+		clearWaitingTimers();
+		const nudgeMs = desc.behavior.nudgeAfterMs;
+		const dormantMs = desc.behavior.dormantAfterMs;
+		if (nudgeMs > 0 && (dormantMs === 0 || nudgeMs < dormantMs)) {
+			nudgeTimer = setTimeout(() => {
+				nudgeTimer = 0;
+				if (activity !== 'waiting') return;
+				applyVisualActivity('nudge');
+				nudgeSettleTimer = setTimeout(() => {
+					nudgeSettleTimer = 0;
+					if (activity === 'waiting') applyVisualActivity('waiting');
+				}, 1800);
+			}, nudgeMs);
+		}
+		if (dormantMs > 0) {
+			dormantTimer = setTimeout(() => {
+				dormantTimer = 0;
+				if (activity !== 'waiting') return;
+				clearWaitingTimers();
+				activity = 'dormant';
+				applyVisualActivity('dormant');
+			}, dormantMs);
+		}
 	};
 
 	const setActivity = (next) => {
-		activity = next || 'idle';
-		if (affectResetTimer) { clearTimeout(affectResetTimer); affectResetTimer = 0; }
-		entity?.set({ activity: engineActivityOf(activity), mood: 'neutral' });
-		choreo.playForActivity(activity, reducedMotion);
+		const target = next || 'idle';
+		clearWaitingTimers();
+		activity = target;
+		applyVisualActivity(target);
+		if (target === 'waiting') {
+			scheduleWaitingCadence();
+		}
 	};
 
 	const triggerAffect = (mood, opts = {}) => {
@@ -46,6 +112,7 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 		if (affectResetTimer) clearTimeout(affectResetTimer);
 		entity.set({ mood });
 		entity.play(play);
+		choreo.playForAffect(mood, reducedMotion, { bubbleInteraction: isBubbleInteraction() });
 		const ttl = opts.ttlMs ?? 1900;
 		if (ttl > 0) {
 			affectResetTimer = setTimeout(() => {
@@ -66,23 +133,23 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 	const setAttention = (target) => {
 		if (!entity) return;
 		if (Array.isArray(target) && target.length === 2) {
-			entity.lookAt(target);
+			entity.set({ gaze: target });
 			return;
 		}
 		if (target && typeof target === 'object' && typeof target.x === 'number' && typeof target.y === 'number') {
-			entity.lookAt([target.x, target.y]);
+			entity.set({ gaze: [target.x, target.y] });
 			return;
 		}
 		const vec = choreo.resolveAttention(target);
-		entity.lookAt(vec);
+		entity.set({ gaze: vec });
 	};
 
 	const bridge = createAgUiBridge(
 		{ setActivity, triggerAffect, pulse, setAttention },
 		{
-			doneSettleMs: options.doneSettleMs,
-			nudgeAfterMs: options.nudgeAfterMs,
-			dormantAfterMs: options.dormantAfterMs,
+			doneSettleMs: options.doneSettleMs ?? desc.behavior.doneSettleMs,
+			nudgeAfterMs: options.nudgeAfterMs ?? desc.behavior.nudgeAfterMs,
+			dormantAfterMs: options.dormantAfterMs ?? desc.behavior.dormantAfterMs,
 			onEvent: options.onEvent,
 			onError: options.onError,
 		},
@@ -96,30 +163,51 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 			const visible = entries.some((e) => e.isIntersecting);
 			if (paused !== !visible) {
 				paused = !visible;
-				entity?.set({ reducedMotion: reducedMotion || paused });
+				entity?.setReducedMotion(reducedMotion || paused);
 			}
+			if (visible) syncStage();
 		});
 		io.observe(container);
+	}
+
+	let ro = null;
+	if (typeof ResizeObserver === 'function') {
+		ro = new ResizeObserver(() => syncStage());
+		ro.observe(container);
+	}
+	const onResize = () => syncStage();
+	if (typeof window !== 'undefined') {
+		window.addEventListener('resize', onResize, { passive: true });
 	}
 
 	const onMotionChange = (ev) => {
 		if (options.reducedMotion !== undefined) return;
 		reducedMotion = ev.matches;
-		entity?.set({ reducedMotion: reducedMotion || paused });
+		entity?.setReducedMotion(reducedMotion || paused);
 	};
 	media?.addEventListener?.('change', onMotionChange);
 
 	return {
 		setDescriptor: (next) => {
-			desc = normalizeDescriptor({ ...desc, ...next, options: { ...desc.options, ...(next?.options || {}) } });
+			desc = normalizeDescriptor({
+				...desc,
+				...next,
+				options: { ...desc.options, ...(next?.options || {}) },
+				behavior: { ...desc.behavior, ...(next?.behavior || {}) },
+			});
 			mountEntity();
+			if (activity === 'waiting') scheduleWaitingCadence();
 		},
 		getDescriptor: () => desc,
 		setActivity,
 		triggerAffect,
 		pulse,
 		setAttention,
-		setAnchors: choreo.setAnchors,
+		setAnchors: (anchors) => {
+			choreo.setAnchors(anchors);
+			syncStage();
+		},
+		syncStage,
 		setEnvironment: (env = {}) => {
 			if (typeof env.dark === 'boolean' && env.dark !== dark) {
 				dark = env.dark;
@@ -127,14 +215,17 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 			}
 			if (typeof env.reducedMotion === 'boolean') {
 				reducedMotion = env.reducedMotion;
-				entity?.set({ reducedMotion: reducedMotion || paused });
+				entity?.setReducedMotion(reducedMotion || paused);
 			}
 		},
 		handleAgUiEvent: bridge.handleEvent,
 		connectAgUi: bridge.connectSse,
 		destroy: () => {
+			clearWaitingTimers();
 			if (affectResetTimer) clearTimeout(affectResetTimer);
+			if (typeof window !== 'undefined') window.removeEventListener('resize', onResize);
 			media?.removeEventListener?.('change', onMotionChange);
+			ro?.disconnect();
 			io?.disconnect();
 			bridge.destroy();
 			choreo.destroy();
@@ -225,6 +316,7 @@ export class AgentAvatarElement extends BaseHTMLElement {
 	pulse(kind) { this._ctrl?.pulse(kind); }
 	setAttention(target) { this._ctrl?.setAttention(target); }
 	setAnchors(anchors) { this._ctrl?.setAnchors(anchors); }
+	syncStage() { this._ctrl?.syncStage(); }
 	handleAgUiEvent(ev) { this._ctrl?.handleAgUiEvent(ev); }
 
 	connectAgUi(url, init) {

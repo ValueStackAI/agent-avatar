@@ -3,6 +3,7 @@ export {
 	AFFECTS,
 	AVATAR_CATALOG,
 	AVATAR_STYLES,
+	DEFAULT_AVATAR_BEHAVIOR,
 	PROTOCOL_VERSION,
 	classifyToolName,
 	createAgUiBridge,
@@ -12,6 +13,6 @@ export {
 	toEngineSpec,
 } from './protocol.js';
 export { AgentAvatarElement, createAvatarController, registerAvatarElement } from './element.js';
-export { createChoreographer, gazeVectorToElement } from './choreography.js';
+export { createChoreographer, gazeVectorToElement, measureStageClearance } from './choreography.js';
 export { createEntity } from './entity-player.js';
 export { SKIN_MODES, skinMeta } from './skins.js';

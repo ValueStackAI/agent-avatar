@@ -876,19 +876,27 @@ const cardsAt = (u) => { const uu = Math.max(0, u), n = Math.floor(uu / CARD_T);
 const cardsSet = (I, c, x, y, R, u, k) => {
 	const F = flat(I), { i, p } = cardsAt(u), S = R * 1.02;
 	const cw = c.canvas?.width || 0;
+	const useNorth = ((I.stage && I.stage.northBias > 0.35) || (cw > 0 && cw - x < R * 2.2)) && y > R * 1.85;
 	const maxCx = cw ? cw - S * 0.66 - R * 0.2 : Infinity;
-	const cx = Math.min(x + R * 1.72, maxCx), cy = y - R * 0.08;
-	const inn = smooth(0, 0.25, p), out = smooth(2.1, 2.4, p), a = k * inn * (1 - out), ox = -(1 - inn) * R * 0.2 + out * R * 0.2;
-	const prog = clamp((p - 0.3) / 1.3, 0, 1), done = p >= 1.6, L = cx + ox - S / 2;
-	link(I, c, x + R * 1.08, y - R * 0.04, L - R * 0.08, cy, R, u, done ? 0 : 1, a);
-	card(I, c, L, cy - S / 2, S, S, S * 0.16, a);
-	toolSign(I, c, i, cx + ox, cy - S * 0.08, S * 0.4, F.ink, a);
+	const cx = useNorth ? x : Math.min(x + R * 1.72, maxCx);
+	const cy = useNorth ? Math.max(S * 0.66 + 6, y - R * 1.72) : y - R * 0.08;
+	const inn = smooth(0, 0.25, p), out = smooth(2.1, 2.4, p), a = k * inn * (1 - out);
+	const ox = useNorth ? 0 : -(1 - inn) * R * 0.2 + out * R * 0.2;
+	const oy = useNorth ? (1 - inn) * R * 0.18 - out * R * 0.16 : 0;
+	const prog = clamp((p - 0.3) / 1.3, 0, 1), done = p >= 1.6, L = cx + ox - S / 2, T = cy + oy - S / 2;
+	if (useNorth) {
+		link(I, c, x, y - R * 1.04, cx, T + S + R * 0.06, R, u, done ? 0 : 1, a);
+	} else {
+		link(I, c, x + R * 1.08, y - R * 0.04, L - R * 0.08, cy, R, u, done ? 0 : 1, a);
+	}
+	card(I, c, L, T, S, S, S * 0.16, a);
+	toolSign(I, c, i, cx + ox, cy + oy - S * 0.08, S * 0.4, F.ink, a);
 	const bw = S * 0.6, bh = Math.max(1.2 * I.dpr, S * 0.06);
-	bar(c, cx + ox - bw / 2, cy + S * 0.28, bw, bh, F.soft, a);
-	bar(c, cx + ox - bw / 2, cy + S * 0.28, bw * prog, bh, done ? F.ok : F.go, a * (prog > 0 ? 1 : 0));
-	if (done) badge(I, c, L + S - S * 0.02, cy - S / 2 + S * 0.02, S * 0.17 * Math.max(0, backOut(clamp((p - 1.6) / 0.25, 0, 1))), a);
+	bar(c, cx + ox - bw / 2, cy + oy + S * 0.28, bw, bh, F.soft, a);
+	bar(c, cx + ox - bw / 2, cy + oy + S * 0.28, bw * prog, bh, done ? F.ok : F.go, a * (prog > 0 ? 1 : 0));
+	if (done) badge(I, c, L + S - S * 0.02, T + S * 0.02, S * 0.17 * Math.max(0, backOut(clamp((p - 1.6) / 0.25, 0, 1))), a);
 	c.save(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = k;
-	for (let j = 0; j < 3; j++) { c.fillStyle = j === i ? F.ink : F.mid; c.beginPath(); c.arc(cx + (j - 1) * S * 0.16, cy + S * 0.5 + S * 0.17, Math.max(0.8 * I.dpr, S * 0.035), 0, TAU); c.fill(); }
+	for (let j = 0; j < 3; j++) { c.fillStyle = j === i ? F.ink : F.mid; c.beginPath(); c.arc(cx + (j - 1) * S * 0.16, T + S + S * 0.17, Math.max(0.8 * I.dpr, S * 0.035), 0, TAU); c.fill(); }
 	c.restore();
 };
 
@@ -1115,7 +1123,13 @@ const glassFx = (I, c, x, y, R, t, front) => {
 	c.save();
 	c.lineCap = 'round';
 
-	const qx = I.q[0], qy = I.q[1] - 0.3, ql = Math.hypot(qx, qy) || 1, dx = qx / ql, dy = qy / ql, side = dx >= 0 ? 1 : -1;
+	const qx = I.q[0], qy = I.q[1] - 0.3, ql = Math.hypot(qx, qy) || 1;
+	let dx = qx / ql, dy = qy / ql;
+	if (I.stage && I.stage.northBias > 0.35) {
+		dx = clamp(dx * 0.32, -0.26, 0.26);
+		dy = -Math.sqrt(Math.max(0.1, 1 - dx * dx));
+	}
+	const side = dx >= 0 ? 1 : -1;
 	if (w.thinking > 0.01 && front) {
 		const f = fxOf(I, 'thinking'), u = mt(I, t, 'thinking'), k = w.thinking;
 
@@ -5888,20 +5902,54 @@ const smoothBodyMods = (I, raw, t) => {
 	return out;
 };
 
+const drawSleepZ = (I, c, x, y, R, t) => {
+	const dk = !!I.spec.onDark;
+	const ch = c.canvas?.height || 0;
+	const rise = Math.min(R * 1.55, Math.max(R * 0.65, y - R * 0.35));
+	c.save();
+	c.lineCap = 'round';
+	c.lineJoin = 'round';
+	c.strokeStyle = dk ? 'rgba(210, 224, 255, 0.85)' : 'rgba(52, 62, 84, 0.78)';
+	for (let i = 0; i < 3; i++) {
+		const ph = I.rm ? (i + 0.5) / 3 : (((t * 0.32 + i / 3) % 1) + 1) % 1;
+		const fade = Math.sin(ph * Math.PI);
+		if (fade < 0.04) continue;
+		const s = R * (0.14 + 0.14 * ph);
+		const zx = x + R * (0.24 + 0.18 * ph) + Math.sin(ph * TAU + i) * R * 0.08;
+		const zy = Math.max(s + 4, y - R * 0.92 - rise * ph);
+		if (ch && zy > ch - s) continue;
+		c.globalAlpha = fade * 0.82;
+		c.lineWidth = Math.max(1.3 * I.dpr, s * 0.22);
+		c.beginPath();
+		c.moveTo(zx - s * 0.5, zy - s * 0.55);
+		c.lineTo(zx + s * 0.5, zy - s * 0.55);
+		c.lineTo(zx - s * 0.5, zy + s * 0.55);
+		c.lineTo(zx + s * 0.5, zy + s * 0.55);
+		c.stroke();
+	}
+	c.restore();
+};
+
 const drawTo = (I, c, W, H, t) => {
 	const f = I.frame;
+	const st = I.stage;
+	const baseW = st ? st.anchorW : W;
+	const baseH = st ? st.anchorH : H;
+	const offX = st ? st.padLeft : 0;
+	const offY = st ? st.padTop : 0;
 	c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
 	c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-	const R = f.r * H;
+	const R = f.r * Math.min(baseW, baseH);
 
 	const mp = mannerParams(I);
 	const hopDur = mp ? mp.hopDur : 0.42;
 	const hopScale = mp ? mp.hopHeight : 1;
 	const hu = (t - I.hopT) / hopDur, hop = mp && !I.rm ? 0 : I.rm ? (oneShot(I, 'hop', I.hopT) >= 0 ? 0.8 : 0) : hu >= 0 && hu < 1 ? Math.sin(Math.PI * hu) : 0;
 	const su = (t - I.surT) / (0.5 / (mp ? mp.tempo : 1)), jolt = !I.rm && I.spec.kind !== 'glass' && su >= 0 && su < 1 ? Math.sin(su * Math.PI * 3) * (1 - su) : 0;
-	const x = f.x * W, y = f.y * H - hop * R * 0.3 * hopScale;
+	const x = offX + f.x * baseW, y = offY + f.y * baseH - hop * R * 0.3 * hopScale;
 	I.hopY = -hop * R * 0.3 * hopScale;
 	const sc = 1 + 0.015 * I.br + 0.06 * jolt * hopScale;
+	c.save();
 	c.translate(x, y); c.scale(sc, sc); c.translate(-x, -y);
 	const kind = I.spec.kind;
 	let bx = x, by = y;
@@ -5913,6 +5961,8 @@ const drawTo = (I, c, W, H, t) => {
 		c.translate(bx, by); c.rotate(M.rot); c.scale(M.sc, M.sc); c.translate(-bx, -by);
 	}
 	DRAW[kind](I, c, bx, by, R, I.rm ? 1.3 : t);
+	c.restore();
+	if (I.act === 'sleeping') drawSleepZ(I, c, bx, by, R, t);
 	if (kind === 'ghost' || kind === 'mesh' || kind === 'halo' || kind === 'face') {
 		I.rips = [];
 		return;
@@ -5953,16 +6003,29 @@ const advanceInst = (I, t, dt, ignoreVis) => {
 	if (!ignoreVis && !I.visible) return;
 	const rw = I.el.offsetWidth, rh = I.el.offsetHeight;
 	if (rw < 2 || rh < 2) return;
+	const pad = I.stagePad || { top: 0, right: 0, bottom: 0, left: 0 };
+	const totalW = rw + pad.left + pad.right;
+	const totalH = rh + pad.top + pad.bottom;
 	const rect = I.el.getBoundingClientRect();
-	const cssW = Math.max(rw, rect.width || 0);
-	const cssH = Math.max(rh, rect.height || 0);
+	const cssScale = Math.max(1, (rect.width || rw) / Math.max(1, rw), (rect.height || rh) / Math.max(1, rh));
 	const baseDpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
-	const minDimCss = Math.max(1, Math.min(cssW, cssH));
-	const renderScale = Math.max(baseDpr, 320 / minDimCss);
-	const w = Math.min(768, Math.round(cssW * renderScale));
-	const h = Math.min(768, Math.round(cssH * renderScale));
+	const minAnchor = Math.max(1, Math.min(rw, rh));
+	const rawScale = Math.max(baseDpr * cssScale, 320 / minAnchor);
+	const capScale = 960 / Math.max(1, Math.max(totalW, totalH));
+	const renderScale = Math.min(rawScale, capScale);
+	const w = Math.max(2, Math.round(totalW * renderScale));
+	const h = Math.max(2, Math.round(totalH * renderScale));
+	I.stage = {
+		padLeft: pad.left * renderScale,
+		padTop: pad.top * renderScale,
+		padRight: pad.right * renderScale,
+		padBottom: pad.bottom * renderScale,
+		anchorW: rw * renderScale,
+		anchorH: rh * renderScale,
+		northBias: pad.top / Math.max(1, rh),
+	};
 	if (I.out.width !== w || I.out.height !== h) { I.out.width = w; I.out.height = h; I.dirty = true; I.lastStep = -1; }
-	I.dpr = Math.min(3, Math.max(1, w / Math.max(1, cssW)));
+	I.dpr = Math.min(3, Math.max(1, (rw * renderScale) / Math.max(1, rw * cssScale)));
 	step(I, t, dt);
 	const skinId = I.spec.skin || 'live';
 	const fps = I.spec.fps != null ? I.spec.fps : skinMeta(skinId).fps;
@@ -6027,6 +6090,8 @@ export const createEntity = (el, spec, opts = {}) => {
 		moodW: { happy: opts.mood === 'happy' ? 1 : 0, surprised: opts.mood === 'surprised' ? 1 : 0, confused: opts.mood === 'confused' ? 1 : 0 },
 		gazeOverride: Array.isArray(opts.gaze) ? [...opts.gaze] : null,
 		rm: opts.reducedMotion ?? reducedMQ.matches, visible: true, dirty: true, lastStep: -1, fpsPhase: ((RD.nextId++ % 6) / 6), skinBuf: null, skinScratch: {}, dpr: 1, pat: {},
+		stagePad: { top: 0, right: 0, bottom: 0, left: 0 },
+		stage: null,
 		v: { ...Object.fromEntries(VK.map((k) => [k, val(A, k)])), open: A.eye[0], gx: A.eye[1], gy: A.eye[2] },
 		ph: r0() * TAU, ph2: r0() * TAU, br: 0, fl: 0, shk: 0, blink: 1, blinkT: -9, blinkNext: t + 1 + r0() * 3,
 		hopT: -9, surT: -9, hapT: -9, conT: -9, nudgeNext: 0, hopY: 0, rips: [], burst: 0,
@@ -6138,6 +6203,28 @@ export const createEntity = (el, spec, opts = {}) => {
 			}
 		},
 		update(next) { I.spec = { ...I.spec, ...next }; I.pat = {}; I.lastStep = -1; I.dirty = true; I.cyc = {}; out.setAttribute('aria-label', I.spec.name || I.spec.kind); },
+		setStagePad(pad) {
+			const p = {
+				top: Math.max(0, Math.round(pad?.top || 0)),
+				right: Math.max(0, Math.round(pad?.right || 0)),
+				bottom: Math.max(0, Math.round(pad?.bottom || 0)),
+				left: Math.max(0, Math.round(pad?.left || 0)),
+			};
+			if (
+				I.stagePad.top === p.top &&
+				I.stagePad.right === p.right &&
+				I.stagePad.bottom === p.bottom &&
+				I.stagePad.left === p.left
+			) return;
+			I.stagePad = p;
+			if (p.top > 0 || p.right > 0 || p.bottom > 0 || p.left > 0) {
+				out.style.cssText = `display:block;position:absolute;left:${-p.left}px;top:${-p.top}px;width:calc(100% + ${p.left + p.right}px);height:calc(100% + ${p.top + p.bottom}px);pointer-events:none;`;
+			} else {
+				out.style.cssText = 'display:block;width:100%;height:100%';
+			}
+			I.dirty = true;
+			I.lastStep = -1;
+		},
 		setReducedMotion(v) { I.rm = !!v; if (I.rm) { I.rips = []; I.gs = []; } I.dirty = true; },
 
 		anchor() {
