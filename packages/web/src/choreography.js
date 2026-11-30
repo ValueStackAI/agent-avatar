@@ -379,33 +379,36 @@ export const createChoreographer = (hostEl) => {
 
 		let maxEnd = 0;
 		for (const { sp, dy, dist, idx } of animTargets) {
-			const falloff = Math.exp(-dist / 105) * strength;
-			if (falloff < 0.04) continue;
-			const delay = Math.round(Math.min(150, dist * 0.95));
-			const dur = 500;
+			const falloff = Math.exp(-dist / 115) * strength;
+			if (falloff < 0.05) continue;
+			const delay = Math.round(Math.min(130, dist * 0.62));
+			const dur = 460;
 			maxEnd = Math.max(maxEnd, delay + dur);
 
 			let tx;
 			let ty;
 			let rot;
+			let sc;
 			if (kind === 'ghost') {
-				tx = side * falloff * 7;
-				ty = -falloff * (10 + (idx % 3) * 2.8);
-				rot = (idx % 2 ? 1 : -1) * falloff * 10;
+				tx = side * falloff * 3.5;
+				ty = -falloff * (6.5 + (idx % 3) * 1.6);
+				rot = (idx % 2 ? 1 : -1) * falloff * 7;
+				sc = 1 + falloff * 0.04;
 			} else {
-				tx = side * falloff * (18 + (dist < 50 ? 6 : 0));
-				ty = (dy / Math.max(20, dist)) * falloff * 9 + (idx % 2 ? -2.2 : 2.2) * falloff;
-				rot = (dy >= 0 ? 1 : -1) * side * falloff * (kind === 'mesh' ? 18 : 13);
+				tx = side * falloff * 6.8;
+				ty = (dy / Math.max(24, dist)) * falloff * 4.2 - falloff * 2.2;
+				rot = (dy >= 0 ? 1 : -1) * side * falloff * (kind === 'mesh' ? 11 : 8.5);
+				sc = 1 + falloff * 0.05;
 			}
 
 			sp.animate(
 				[
-					{ transform: 'translate3d(0px, 0px, 0) rotate(0deg)' },
-					{ transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg)`, offset: 0.22 },
-					{ transform: `translate3d(${(-tx * 0.24).toFixed(1)}px, ${(-ty * 0.2).toFixed(1)}px, 0) rotate(${(-rot * 0.24).toFixed(1)}deg)`, offset: 0.6 },
-					{ transform: 'translate3d(0px, 0px, 0) rotate(0deg)' },
+					{ transform: 'translate3d(0px, 0px, 0) rotate(0deg) scale(1)' },
+					{ transform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${sc.toFixed(3)})`, offset: 0.24 },
+					{ transform: `translate3d(${(-tx * 0.2).toFixed(1)}px, ${(-ty * 0.16).toFixed(1)}px, 0) rotate(${(-rot * 0.2).toFixed(1)}deg) scale(1)`, offset: 0.62 },
+					{ transform: 'translate3d(0px, 0px, 0) rotate(0deg) scale(1)' },
 				],
-				{ duration: dur, delay, easing: 'cubic-bezier(0.22, 1.38, 0.36, 1)' },
+				{ duration: dur, delay, easing: 'cubic-bezier(0.22, 1.32, 0.36, 1)' },
 			);
 		}
 
@@ -432,9 +435,11 @@ export const createChoreographer = (hostEl) => {
 			const sr = surface.getBoundingClientRect();
 			const rawKissScreen = side === 1 ? sr.left - (orbCx + orbR) : orbCx - orbR - sr.right;
 			kissDist = Math.max(2, Math.min(64, rawKissScreen / sx));
-			indentMax = (kind === 'ghost' ? 12 : 20) / sx;
 
 			const st = getComputedStyle(surface);
+			const edgePad = parseFloat(side === 1 ? st.paddingLeft : st.paddingRight) || 14;
+			const safeIndent = Math.min(13, Math.max(8, edgePad - 2));
+			indentMax = (kind === 'ghost' ? Math.min(9, safeIndent) : safeIndent) / sx;
 			const radii = {
 				tl: parseFloat(st.borderTopLeftRadius) || 0,
 				tr: parseFloat(st.borderTopRightRadius) || 0,

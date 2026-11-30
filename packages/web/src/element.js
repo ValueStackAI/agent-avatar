@@ -61,8 +61,9 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 	const applyVisualActivity = (next) => {
 		if (affectResetTimer) { clearTimeout(affectResetTimer); affectResetTimer = 0; }
 		const gaze = next === 'reading' ? choreo.resolveAttention('composer') : null;
+		const hasBubbleKnock = next === 'nudge' && isBubbleInteraction() && choreo.getAnchors()?.message instanceof Element;
 		entity?.set({
-			activity: engineActivityOf(next),
+			activity: engineActivityOf(hasBubbleKnock ? 'waiting' : next),
 			mood: 'neutral',
 			gaze,
 			clearOneShots: true,
