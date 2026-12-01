@@ -15,4 +15,5 @@ export {
 export { AgentAvatarElement, createAvatarController, registerAvatarElement } from './element.js';
 export { createChoreographer, gazeVectorToElement, measureStageClearance } from './choreography.js';
 export { createEntity } from './entity-player.js';
+export { analyzeAvatarImage, createImageEntity } from './image-player.js';
 export { SKIN_MODES, skinMeta } from './skins.js';

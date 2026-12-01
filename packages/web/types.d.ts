@@ -1,6 +1,29 @@
-export type AvatarKind = 'glass' | 'liquid' | 'core' | 'pod' | 'mesh' | 'ghost' | 'halo' | 'face';
+export type AvatarKind = 'glass' | 'liquid' | 'core' | 'pod' | 'mesh' | 'ghost' | 'halo' | 'face' | 'image';
 
 export type AvatarStyle = 'live' | 'sketch' | 'riso' | 'hologram' | 'pixel' | 'crt' | 'chrome' | 'thermal';
+
+export type AvatarImageRegion = {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+};
+
+export type AvatarImageVisor = {
+	cx: number;
+	cy: number;
+	rx: number;
+	ry: number;
+	shape?: 'circle' | 'ellipse';
+};
+
+export type AvatarImageRig = {
+	groundY?: number;
+	accent?: string;
+	visor?: AvatarImageVisor;
+	holo?: AvatarImageRegion;
+	tapPoint?: { x: number; y: number };
+};
 
 export type AvatarActivity =
 	| 'idle'
@@ -37,6 +60,8 @@ export type AvatarDescriptor = {
 		faceFill?: 'open' | 'globe' | 'obsidian' | 'nebula' | 'mesh' | 'frost';
 	};
 	behavior?: AvatarBehavior;
+	imageUrl?: string | null;
+	imageRig?: AvatarImageRig | null;
 	fallbackImageUrl?: string | null;
 };
 
@@ -74,6 +99,7 @@ export declare const ACTIVITIES: ReadonlyArray<AvatarActivity>;
 export declare const AFFECTS: ReadonlyArray<AvatarAffect>;
 
 export declare const normalizeDescriptor: (input?: Partial<AvatarDescriptor>) => Required<AvatarDescriptor>;
+export declare const analyzeAvatarImage: (source: string | HTMLImageElement | Blob) => Promise<AvatarImageRig>;
 export declare const classifyToolName: (toolName?: string, hintedCategory?: string | null) => 'searching' | 'tools' | 'handoff';
 export declare const createAvatarController: (
 	container: HTMLElement,

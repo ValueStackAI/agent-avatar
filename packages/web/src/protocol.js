@@ -9,6 +9,7 @@ export const AVATAR_CATALOG = [
 	{ id: 'ghost', name: 'Ghost', canEyes: false, canFill: false },
 	{ id: 'halo', name: 'Blue orb', canEyes: true, canFill: false },
 	{ id: 'face', name: 'Colour ring', canEyes: true, canFill: true },
+	{ id: 'image', name: 'Uploaded image', canEyes: false, canFill: false },
 ];
 
 export const AVATAR_STYLES = [
@@ -91,6 +92,8 @@ export const normalizeDescriptor = (input = {}) => {
 			bubbleInteraction: beh.bubbleInteraction !== false,
 			spatialStage: beh.spatialStage !== false,
 		},
+		imageUrl: input.imageUrl || null,
+		imageRig: input.imageRig || null,
 		fallbackImageUrl: input.fallbackImageUrl || null,
 	};
 };
@@ -110,6 +113,8 @@ export const toEngineSpec = (descriptor, env = {}) => {
 		fps: env.fps ?? 0,
 		manner: { weight: 0.5, idle: 'none', gaze: 'steady' },
 		seed: env.seed ?? 101,
+		imageUrl: desc.imageUrl || desc.fallbackImageUrl || null,
+		imageRig: desc.imageRig || null,
 	};
 };
 

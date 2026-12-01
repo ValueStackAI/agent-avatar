@@ -1,0 +1,1386 @@
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+
+const hexToRgb = (hex) => {
+	const m = String(hex || '#22d3ee').replace('#', '');
+	const full = m.length === 3 ? m.split('').map((c) => c + c).join('') : m.padEnd(6, '0');
+	const n = parseInt(full.slice(0, 6), 16);
+	if (Number.isNaN(n)) return [34, 211, 238];
+	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+const rgbToHex = (r, g, b) =>
+	'#' + [r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+
+const rgbaStr = (rgb, a) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${clamp(a, 0, 1).toFixed(3)})`;
+
+const loadImageElement = (source) =>
+	new Promise((resolve, reject) => {
+		if (typeof HTMLImageElement !== 'undefined' && source instanceof HTMLImageElement) {
+			if (source.complete && source.naturalWidth > 0) {
+				resolve(source);
+				return;
+			}
+			source.addEventListener('load', () => resolve(source), { once: true });
+			source.addEventListener('error', reject, { once: true });
+			return;
+		}
+		const img = new Image();
+		img.crossOrigin = 'anonymous';
+		let objectUrl = null;
+		const cleanup = () => {
+			if (objectUrl) URL.revokeObjectURL(objectUrl);
+		};
+		img.onload = () => {
+			cleanup();
+			resolve(img);
+		};
+		img.onerror = (err) => {
+			cleanup();
+			reject(err);
+		};
+		if (typeof Blob !== 'undefined' && source instanceof Blob) {
+			objectUrl = URL.createObjectURL(source);
+			img.src = objectUrl;
+		} else {
+			img.src = String(source);
+		}
+	});
+
+export const analyzeAvatarImage = async (source) => {
+	const fallback = { groundY: 0.88, accent: '#22d3ee' };
+	if (typeof document === 'undefined' || !source) return fallback;
+	let img;
+	try {
+		img = await loadImageElement(source);
+	} catch {
+		return fallback;
+	}
+	const natW = img.naturalWidth || img.width || 1;
+	const natH = img.naturalHeight || img.height || 1;
+	const maxDim = 192;
+	const scale = Math.min(1, maxDim / Math.max(natW, natH));
+	const w = Math.max(24, Math.round(natW * scale));
+	const h = Math.max(24, Math.round(natH * scale));
+	const cv = document.createElement('canvas');
+	cv.width = w;
+	cv.height = h;
+	const ctx = cv.getContext('2d', { willReadFrequently: true });
+	if (!ctx) return fallback;
+	ctx.drawImage(img, 0, 0, w, h);
+	let data;
+	try {
+		data = ctx.getImageData(0, 0, w, h).data;
+	} catch {
+		return fallback;
+	}
+
+	let minY = h;
+	let maxY = 0;
+	const bins = new Float32Array(24);
+	const binR = new Float32Array(24);
+	const binG = new Float32Array(24);
+	const binB = new Float32Array(24);
+
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			const idx = (y * w + x) * 4;
+			const a = data[idx + 3];
+			if (a < 24) continue;
+			if (y < minY) minY = y;
+			if (y > maxY) maxY = y;
+			const r = data[idx] / 255;
+			const g = data[idx + 1] / 255;
+			const b = data[idx + 2] / 255;
+			const mx = Math.max(r, g, b);
+			const mn = Math.min(r, g, b);
+			const d = mx - mn;
+			if (d > 0.22 && mx > 0.35) {
+				let hue = 0;
+				if (mx === r) hue = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+				else if (mx === g) hue = ((b - r) / d + 2) / 6;
+				else hue = ((r - g) / d + 4) / 6;
+				const bi = Math.min(23, Math.floor(hue * 24));
+				const wt = d * mx;
+				bins[bi] += wt;
+				binR[bi] += data[idx] * wt;
+				binG[bi] += data[idx + 1] * wt;
+				binB[bi] += data[idx + 2] * wt;
+			}
+		}
+	}
+
+	let bestBin = -1;
+	let bestScore = 0;
+	for (let i = 0; i < 24; i++) {
+		if (bins[i] > bestScore) {
+			bestScore = bins[i];
+			bestBin = i;
+		}
+	}
+	const accent =
+		bestBin >= 0 && bestScore > 12
+			? rgbToHex(binR[bestBin] / bestScore, binG[bestBin] / bestScore, binB[bestBin] / bestScore)
+			: '#22d3ee';
+	const groundY = maxY > minY ? clamp(Number((maxY / h).toFixed(3)), 0.68, 0.96) : 0.88;
+
+	const rig = { groundY, accent };
+
+	const ux0 = Math.floor(w * 0.24);
+	const ux1 = Math.ceil(w * 0.76);
+	const uy0 = Math.floor(h * 0.14);
+	const uy1 = Math.ceil(h * 0.42);
+	const darkMask = new Uint8Array(w * h);
+	for (let y = uy0; y < uy1; y++) {
+		for (let x = ux0; x < ux1; x++) {
+			const idx = (y * w + x) * 4;
+			const a = data[idx + 3];
+			if (a < 180) continue;
+			const r = data[idx];
+			const g = data[idx + 1];
+			const b = data[idx + 2];
+			const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+			const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+			if (lum < 56 || (chroma > 48 && lum < 210)) {
+				darkMask[y * w + x] = 1;
+			}
+		}
+	}
+
+	const visited = new Uint8Array(w * h);
+	let bestComp = null;
+	const queue = new Int32Array(w * h);
+	for (let y = uy0; y < uy1; y++) {
+		for (let x = ux0; x < ux1; x++) {
+			const p = y * w + x;
+			if (!darkMask[p] || visited[p]) continue;
+			let head = 0;
+			let tail = 0;
+			queue[tail++] = p;
+			visited[p] = 1;
+			let count = 0;
+			let bx0 = x;
+			let bx1 = x;
+			let by0 = y;
+			let by1 = y;
+			while (head < tail) {
+				const cur = queue[head++];
+				const cx = cur % w;
+				const cy = (cur / w) | 0;
+				count++;
+				if (cx < bx0) bx0 = cx;
+				if (cx > bx1) bx1 = cx;
+				if (cy < by0) by0 = cy;
+				if (cy > by1) by1 = cy;
+				const neighbors = [cur - 1, cur + 1, cur - w, cur + w];
+				for (const np of neighbors) {
+					if (np < 0 || np >= w * h || visited[np] || !darkMask[np]) continue;
+					const nx = np % w;
+					if (Math.abs(nx - cx) > 1) continue;
+					visited[np] = 1;
+					queue[tail++] = np;
+				}
+			}
+			const cw = bx1 - bx0 + 1;
+			const ch = by1 - by0 + 1;
+			const area = cw * ch;
+			const fill = count / Math.max(1, area);
+			const aspect = cw / Math.max(1, ch);
+			if (
+				cw >= w * 0.12 &&
+				cw <= w * 0.42 &&
+				ch >= h * 0.08 &&
+				ch <= h * 0.34 &&
+				aspect >= 0.72 &&
+				aspect <= 1.38 &&
+				fill >= 0.56
+			) {
+				let ringBright = 0;
+				let ringTotal = 0;
+				const midX = (bx0 + bx1) * 0.5;
+				const midY = (by0 + by1) * 0.5;
+				const rrX = cw * 0.58;
+				const rrY = ch * 0.58;
+				for (let k = 0; k < 24; k++) {
+					const ang = (k / 24) * Math.PI * 2;
+					const sx = Math.round(midX + Math.cos(ang) * rrX);
+					const sy = Math.round(midY + Math.sin(ang) * rrY);
+					if (sx < 0 || sx >= w || sy < 0 || sy >= h) continue;
+					const si = (sy * w + sx) * 4;
+					if (data[si + 3] < 160) continue;
+					ringTotal++;
+					const lum = 0.299 * data[si] + 0.587 * data[si + 1] + 0.114 * data[si + 2];
+					if (lum > 145) ringBright++;
+				}
+				if (ringTotal >= 14 && ringBright / ringTotal >= 0.65) {
+					if (!bestComp || count > bestComp.count) {
+						bestComp = { count, bx0, bx1, by0, by1 };
+					}
+				}
+			}
+		}
+	}
+
+	if (bestComp) {
+		const vcx = ((bestComp.bx0 + bestComp.bx1) * 0.5) / w;
+		const vcy = ((bestComp.by0 + bestComp.by1) * 0.5) / h;
+		const vrx = (((bestComp.bx1 - bestComp.bx0) * 0.5) / w) * 0.83;
+		const vry = (((bestComp.by1 - bestComp.by0) * 0.5) / h) * 0.83;
+		rig.visor = {
+			cx: Number(vcx.toFixed(4)),
+			cy: Number(vcy.toFixed(4)),
+			rx: Number(vrx.toFixed(4)),
+			ry: Number(vry.toFixed(4)),
+			shape: 'circle',
+		};
+	}
+
+	const hx0 = Math.floor(w * 0.66);
+	const hy0 = Math.floor(h * 0.14);
+	const hy1 = Math.ceil(h * 0.45);
+	let pMinX = w;
+	let pMaxX = 0;
+	let pMinY = h;
+	let pMaxY = 0;
+	let pCount = 0;
+	let glowScore = 0;
+	let tapX = 0;
+	let tapY = 0;
+	for (let y = hy0; y < hy1; y++) {
+		for (let x = hx0; x < w; x++) {
+			const idx = (y * w + x) * 4;
+			const a = data[idx + 3];
+			if (a < 28) continue;
+			const r = data[idx];
+			const g = data[idx + 1];
+			const b = data[idx + 2];
+			const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+			const isHolo = (a < 245 && a > 32) || (chroma > 36 && (b > r + 14 || g > r + 12));
+			if (isHolo) {
+				pCount++;
+				if (x < pMinX) pMinX = x;
+				if (x > pMaxX) pMaxX = x;
+				if (y < pMinY) pMinY = y;
+				if (y > pMaxY) pMaxY = y;
+				const sc = g + b - r * 0.35;
+				if (y > hy0 + (hy1 - hy0) * 0.45 && sc > glowScore) {
+					glowScore = sc;
+					tapX = x;
+					tapY = y;
+				}
+			}
+		}
+	}
+
+	if (pCount >= w * h * 0.015 && pMaxX > pMinX + 4 && pMaxY > pMinY + 4) {
+		rig.holo = {
+			x: Number((pMinX / w).toFixed(4)),
+			y: Number((pMinY / h).toFixed(4)),
+			w: Number(((pMaxX - pMinX) / w).toFixed(4)),
+			h: Number(((pMaxY - pMinY) / h).toFixed(4)),
+		};
+		if (glowScore > 0) {
+			rig.tapPoint = {
+				x: Number((tapX / w).toFixed(4)),
+				y: Number((tapY / h).toFixed(4)),
+			};
+		}
+	}
+
+	return rig;
+};
+
+const STYLE_CODE = {
+	live: 0,
+	sketch: 1,
+	riso: 2,
+	hologram: 3,
+	pixel: 4,
+	crt: 5,
+	chrome: 6,
+	thermal: 7,
+};
+
+const VS_SRC = `
+	precision mediump float;
+	attribute vec2 aUv;
+	varying vec2 vUv;
+	varying float vHighlight;
+	uniform float uAspect;
+	uniform float uImgAspect;
+	uniform float uScale;
+	uniform vec2 uOffset;
+	uniform float uGroundY;
+	uniform float uBreath;
+	uniform float uBendX;
+	uniform float uBendY;
+	uniform float uHeadTilt;
+	uniform float uSquash;
+	uniform float uHoloLift;
+	uniform float uHoloTilt;
+	uniform float uTapPulse;
+	uniform float uTabletLift;
+	uniform float uHasHolo;
+	uniform vec4 uHoloRect;
+	uniform vec2 uGaze;
+
+	void main() {
+		vUv = aUv;
+		float u = aUv.x;
+		float v = aUv.y;
+
+		float gY = clamp(uGroundY, 0.62, 0.96);
+		float spine = 1.0 - smoothstep(gY - 0.34, gY, v);
+		float upper = 1.0 - smoothstep(0.14, 0.56, v);
+		float chest = smoothstep(0.18, 0.40, v) * (1.0 - smoothstep(0.54, gY - 0.08, v));
+
+		float holoW = uHasHolo
+			* smoothstep(uHoloRect.x - 0.02, uHoloRect.x + 0.03, u)
+			* (1.0 - smoothstep(uHoloRect.x + uHoloRect.z - 0.02, uHoloRect.x + uHoloRect.z + 0.03, u))
+			* smoothstep(uHoloRect.y - 0.02, uHoloRect.y + 0.02, v)
+			* (1.0 - smoothstep(uHoloRect.y + uHoloRect.w - 0.07, uHoloRect.y + uHoloRect.w + 0.02, v));
+
+		float leftArmW = uHasHolo
+			* smoothstep(uHoloRect.x - 0.08, uHoloRect.x + 0.06, u)
+			* smoothstep(uHoloRect.y + uHoloRect.w - 0.09, uHoloRect.y + uHoloRect.w + 0.02, v)
+			* (1.0 - smoothstep(uHoloRect.y + uHoloRect.w + 0.10, uHoloRect.y + uHoloRect.w + 0.22, v));
+
+		float rightArmW = uHasHolo
+			* (1.0 - smoothstep(0.28, 0.44, u))
+			* smoothstep(0.32, 0.46, v)
+			* (1.0 - smoothstep(0.58, 0.72, v));
+
+		vec2 p = vec2((u - 0.5) * uImgAspect, 0.5 - v);
+
+		p.x *= 1.0 + uBreath * 0.028 * chest + uSquash * 0.05 * spine;
+		p.y += uBreath * 0.016 * spine - uSquash * 0.034 * spine;
+
+		float angle = (uBendX * 0.16 + uHeadTilt * 0.24 * upper) * spine;
+		vec2 pivot = vec2(0.0, 0.5 - gY);
+		vec2 rel = p - pivot;
+		float ca = cos(angle);
+		float sa = sin(angle);
+		p = pivot + vec2(rel.x * ca + rel.y * sa, -rel.x * sa + rel.y * ca);
+
+		p.x += (uBendX * 0.055 + uGaze.x * 0.032 * upper) * spine;
+		p.y += (uBendY * 0.050 - uGaze.y * 0.022 * upper) * spine;
+
+		p.x += holoW * (uHoloTilt * 0.018);
+		p.y += holoW * (uHoloLift * 0.030);
+
+		p.x += leftArmW * (uTapPulse * 0.016);
+		p.y += leftArmW * (uTapPulse * 0.024);
+
+		p.y += rightArmW * (uTabletLift * 0.026);
+		p.x -= rightArmW * (uTabletLift * 0.010);
+
+		vHighlight = clamp((p.x * 0.8 + p.y * 0.5 + 0.3) * spine, 0.0, 1.0);
+
+		vec2 ndc = vec2((p.x * uScale) / uAspect + uOffset.x, p.y * uScale + uOffset.y);
+		gl_Position = vec4(ndc, 0.0, 1.0);
+	}
+`;
+
+const FS_SRC = `
+	precision mediump float;
+	varying vec2 vUv;
+	varying float vHighlight;
+	uniform sampler2D uTex;
+	uniform sampler2D uVisorTex;
+	uniform float uHasVisor;
+	uniform vec4 uVisor;
+	uniform float uHasHolo;
+	uniform vec4 uHoloRect;
+	uniform vec2 uTapPoint;
+	uniform vec3 uAccent;
+	uniform float uStyle;
+	uniform float uTime;
+	uniform float uToolsBoost;
+	uniform float uSleepDim;
+	uniform float uErrorGlow;
+	uniform float uSpeakPulse;
+	uniform vec2 uGaze;
+
+	void main() {
+		vec2 uv = vUv;
+		if (uStyle > 3.5 && uStyle < 4.5) {
+			uv = floor(uv * 56.0) / 56.0;
+		}
+		vec4 base = texture2D(uTex, uv);
+		if (base.a < 0.01) discard;
+		vec3 col = base.rgb;
+
+		if (uHasVisor > 0.5) {
+			vec2 d = (vUv - uVisor.xy) / max(vec2(0.01), uVisor.zw);
+			float dist = length(d);
+			if (dist < 1.05) {
+				vec2 visorUv = d * 0.5 + 0.5;
+				vec4 oled = texture2D(uVisorTex, clamp(visorUv, 0.0, 1.0));
+				float mask = smoothstep(1.03, 0.89, dist);
+				float dome = smoothstep(0.65, -0.35, d.x * 0.55 + d.y * 0.85) * smoothstep(0.95, 0.45, dist) * 0.14;
+				float rim = smoothstep(0.76, 0.97, dist) * (1.0 - smoothstep(0.97, 1.03, dist)) * 0.24;
+				vec3 glassCol = oled.rgb + vec3(0.90, 0.96, 1.0) * dome + uAccent * rim * (1.0 - uSleepDim * 0.6);
+				col = mix(col, glassCol, mask);
+			}
+		}
+
+		if (uHasHolo > 0.5) {
+			float hm = smoothstep(uHoloRect.x - 0.01, uHoloRect.x + 0.02, vUv.x)
+				* (1.0 - smoothstep(uHoloRect.x + uHoloRect.z - 0.02, uHoloRect.x + uHoloRect.z + 0.01, vUv.x))
+				* smoothstep(uHoloRect.y - 0.01, uHoloRect.y + 0.02, vUv.y)
+				* (1.0 - smoothstep(uHoloRect.y + uHoloRect.w - 0.04, uHoloRect.y + uHoloRect.w + 0.02, vUv.y));
+			if (hm > 0.01) {
+				float scan = sin(vUv.y * 180.0 - uTime * (4.0 + uToolsBoost * 9.0)) * 0.5 + 0.5;
+				col += uAccent * hm * scan * (0.04 + uToolsBoost * 0.14);
+				vec2 td = (vUv - uTapPoint) * vec2(1.0, 1.45);
+				float tr = length(td);
+				float wave = fract(uTime * 1.45);
+				float ring = smoothstep(0.020, 0.0, abs(tr - wave * 0.12)) * (1.0 - wave) * uToolsBoost;
+				col += mix(uAccent, vec3(1.0), 0.35) * ring * 0.65;
+				col = mix(col, col * 0.68, hm * uSleepDim * 0.72);
+			}
+		}
+
+		float sheen = smoothstep(0.42, 0.98, vHighlight + uGaze.x * 0.18) * (0.045 + uSpeakPulse * 0.07);
+		col += mix(vec3(1.0), uAccent, 0.45) * sheen;
+
+		if (uErrorGlow > 0.01) {
+			col = mix(col, col + vec3(0.42, 0.06, 0.08), uErrorGlow * 0.35);
+		}
+		col = mix(col, col * vec3(0.84, 0.88, 0.96), uSleepDim * 0.36);
+
+		if (uStyle > 2.5 && uStyle < 3.5) {
+			float scan = 0.86 + 0.14 * sin(vUv.y * 220.0 - uTime * 6.0);
+			float lum = dot(col, vec3(0.299, 0.587, 0.114));
+			col = mix(col * 0.45, uAccent * (0.55 + lum * 0.85), 0.62) * scan;
+		} else if (uStyle > 4.5 && uStyle < 5.5) {
+			float crt = 0.88 + 0.12 * sin(vUv.y * 260.0);
+			col *= crt;
+		} else if (uStyle > 5.5 && uStyle < 6.5) {
+			float lum = dot(col, vec3(0.299, 0.587, 0.114));
+			float spec = pow(clamp(vHighlight, 0.0, 1.0), 2.2) * 0.32;
+			col = mix(col, vec3(lum * 1.05) + vec3(spec), 0.48);
+		} else if (uStyle > 6.5) {
+			float lum = dot(col, vec3(0.299, 0.587, 0.114));
+			col = vec3(smoothstep(0.18, 0.75, lum), smoothstep(0.35, 0.95, lum) * 0.88, 1.0 - smoothstep(0.15, 0.85, lum));
+		}
+
+		gl_FragColor = vec4(col * base.a, base.a);
+	}
+`;
+
+const compileShader = (gl, type, src) => {
+	const sh = gl.createShader(type);
+	if (!sh) return null;
+	gl.shaderSource(sh, src);
+	gl.compileShader(sh);
+	if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+		gl.deleteShader(sh);
+		return null;
+	}
+	return sh;
+};
+
+export const createImageEntity = (container, spec, options = {}) => {
+	const rig = spec.imageRig || {};
+	const accentRgb = hexToRgb(rig.accent || '#22d3ee');
+	const accentNorm = [accentRgb[0] / 255, accentRgb[1] / 255, accentRgb[2] / 255];
+	const styleNum = STYLE_CODE[spec.skin || 'live'] ?? 0;
+
+	let activity = options.activity || 'idle';
+	let mood = options.mood || 'neutral';
+	let reducedMotion = !!options.reducedMotion;
+	let explicitGaze = null;
+	let pointerTarget = [0, 0];
+	let pointer = [0, 0];
+	let stagePad = { top: 0, right: 0, bottom: 0, left: 0 };
+	let stateEnteredAt = performance.now() * 0.001;
+	let oneShot = null;
+	let oneShotStart = 0;
+	let pulseEnergy = 0;
+	let blinkState = 0;
+	let nextBlinkAt = performance.now() * 0.001 + 2.4;
+	let destroyed = false;
+	let rafId = 0;
+
+	const stage = document.createElement('div');
+	stage.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:visible;';
+	container.appendChild(stage);
+
+	const glCanvas = document.createElement('canvas');
+	glCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;';
+	const fxCanvas = document.createElement('canvas');
+	fxCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;';
+	stage.appendChild(glCanvas);
+	stage.appendChild(fxCanvas);
+
+	const fxCtx = fxCanvas.getContext('2d');
+	const visorCanvas = document.createElement('canvas');
+	visorCanvas.width = 256;
+	visorCanvas.height = 256;
+	const vCtx = visorCanvas.getContext('2d');
+
+	let gl = glCanvas.getContext('webgl', {
+		alpha: true,
+		antialias: true,
+		premultipliedAlpha: true,
+		preserveDrawingBuffer: false,
+	});
+	let glProgram = null;
+	let uLoc = null;
+	let baseTex = null;
+	let visorTex = null;
+	let indexCount = 0;
+	let fallbackCtx = null;
+
+	const initWebGL = () => {
+		if (!gl) return false;
+		const vs = compileShader(gl, gl.VERTEX_SHADER, VS_SRC);
+		const fs = compileShader(gl, gl.FRAGMENT_SHADER, FS_SRC);
+		if (!vs || !fs) return false;
+		const prog = gl.createProgram();
+		if (!prog) return false;
+		gl.attachShader(prog, vs);
+		gl.attachShader(prog, fs);
+		gl.linkProgram(prog);
+		if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+		gl.useProgram(prog);
+		glProgram = prog;
+
+		const cols = 20;
+		const rows = 30;
+		const verts = [];
+		const idx = [];
+		for (let y = 0; y <= rows; y++) {
+			for (let x = 0; x <= cols; x++) {
+				verts.push(x / cols, y / rows);
+			}
+		}
+		for (let y = 0; y < rows; y++) {
+			for (let x = 0; x < cols; x++) {
+				const i = y * (cols + 1) + x;
+				idx.push(i, i + 1, i + cols + 1, i + 1, i + cols + 2, i + cols + 1);
+			}
+		}
+		indexCount = idx.length;
+
+		const vbo = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+		const locUv = gl.getAttribLocation(prog, 'aUv');
+		gl.enableVertexAttribArray(locUv);
+		gl.vertexAttribPointer(locUv, 2, gl.FLOAT, false, 0, 0);
+
+		const ibo = gl.createBuffer();
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+
+		const mkTex = (unit) => {
+			const tex = gl.createTexture();
+			gl.activeTexture(gl.TEXTURE0 + unit);
+			gl.bindTexture(gl.TEXTURE_2D, tex);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+			return tex;
+		};
+		baseTex = mkTex(0);
+		visorTex = mkTex(1);
+
+		const U = (name) => gl.getUniformLocation(prog, name);
+		uLoc = {
+			tex: U('uTex'),
+			visorTex: U('uVisorTex'),
+			aspect: U('uAspect'),
+			imgAspect: U('uImgAspect'),
+			scale: U('uScale'),
+			offset: U('uOffset'),
+			groundY: U('uGroundY'),
+			breath: U('uBreath'),
+			bendX: U('uBendX'),
+			bendY: U('uBendY'),
+			headTilt: U('uHeadTilt'),
+			squash: U('uSquash'),
+			holoLift: U('uHoloLift'),
+			holoTilt: U('uHoloTilt'),
+			tapPulse: U('uTapPulse'),
+			tabletLift: U('uTabletLift'),
+			hasHolo: U('uHasHolo'),
+			holoRect: U('uHoloRect'),
+			gaze: U('uGaze'),
+			hasVisor: U('uHasVisor'),
+			visor: U('uVisor'),
+			tapPoint: U('uTapPoint'),
+			accent: U('uAccent'),
+			style: U('uStyle'),
+			time: U('uTime'),
+			toolsBoost: U('uToolsBoost'),
+			sleepDim: U('uSleepDim'),
+			errorGlow: U('uErrorGlow'),
+			speakPulse: U('uSpeakPulse'),
+		};
+		gl.uniform1i(uLoc.tex, 0);
+		gl.uniform1i(uLoc.visorTex, 1);
+		return true;
+	};
+
+	const useWebGL = initWebGL();
+	if (!useWebGL) {
+		gl = null;
+		fallbackCtx = glCanvas.getContext('2d');
+	}
+
+	let loadedImg = null;
+	let imgAspect = 1;
+	let corsTextureOk = false;
+
+	const loadSource = () => {
+		if (!spec.imageUrl) return;
+		const img = new Image();
+		img.crossOrigin = 'anonymous';
+		img.onload = () => {
+			if (destroyed) return;
+			loadedImg = img;
+			imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+			if (gl && baseTex) {
+				try {
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, baseTex);
+					gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+					gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+					corsTextureOk = true;
+				} catch {
+					corsTextureOk = false;
+					gl = null;
+					fallbackCtx = glCanvas.getContext('2d');
+				}
+			}
+			renderFrame(performance.now() * 0.001);
+		};
+		img.onerror = () => {
+			if (destroyed || img.crossOrigin === null) return;
+			const plain = new Image();
+			plain.onload = () => {
+				if (destroyed) return;
+				loadedImg = plain;
+				imgAspect = plain.naturalWidth / Math.max(1, plain.naturalHeight);
+				corsTextureOk = false;
+				gl = null;
+				fallbackCtx = glCanvas.getContext('2d');
+				renderFrame(performance.now() * 0.001);
+			};
+			plain.src = spec.imageUrl;
+		};
+		img.src = spec.imageUrl;
+	};
+	loadSource();
+
+	let stageW = 64;
+	let stageH = 64;
+	let boxW = 64;
+	let boxH = 64;
+
+	const syncLayout = () => {
+		boxW = Math.max(24, container.offsetWidth || container.clientWidth || 64);
+		boxH = Math.max(24, container.offsetHeight || container.clientHeight || 64);
+		stageW = boxW + stagePad.left + stagePad.right;
+		stageH = boxH + stagePad.top + stagePad.bottom;
+		stage.style.left = `${-stagePad.left}px`;
+		stage.style.top = `${-stagePad.top}px`;
+		stage.style.width = `${stageW}px`;
+		stage.style.height = `${stageH}px`;
+
+		const dpr = Math.min(2.5, Math.max(1.5, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1));
+		const minPx = Math.max(256, Math.round(Math.max(stageW, stageH) * dpr));
+		const scaleFactor = minPx / Math.max(1, Math.max(stageW, stageH));
+		const cw = Math.min(960, Math.max(64, Math.round(stageW * scaleFactor)));
+		const ch = Math.min(960, Math.max(64, Math.round(stageH * scaleFactor)));
+
+		if (glCanvas.width !== cw || glCanvas.height !== ch) {
+			glCanvas.width = cw;
+			glCanvas.height = ch;
+		}
+		if (fxCanvas.width !== cw || fxCanvas.height !== ch) {
+			fxCanvas.width = cw;
+			fxCanvas.height = ch;
+		}
+		if (gl) gl.viewport(0, 0, cw, ch);
+		if (fxCtx) fxCtx.setTransform(cw / Math.max(1, stageW), 0, 0, ch / Math.max(1, stageH), 0, 0);
+	};
+	syncLayout();
+
+	const onPointerMove = (ev) => {
+		if (reducedMotion || explicitGaze) return;
+		const r = container.getBoundingClientRect();
+		if (r.width < 2 || r.height < 2) return;
+		const cx = r.left + r.width * 0.5;
+		const cy = r.top + r.height * 0.36;
+		pointerTarget = [
+			clamp((ev.clientX - cx) / 260, -1, 1),
+			clamp((ev.clientY - cy) / 200, -1, 1),
+		];
+	};
+	if (typeof window !== 'undefined') {
+		window.addEventListener('pointermove', onPointerMove, { passive: true });
+	}
+
+	const drawVisor = (t, activeMood, oneShotKind, oneShotProg) => {
+		if (!vCtx || !gl || !visorTex || !rig.visor) return;
+		const ctx = vCtx;
+		const w = 256;
+		const h = 256;
+		const cx = 128;
+		const cy = 128;
+
+		const bg = ctx.createRadialGradient(cx - 18, cy - 22, 12, cx, cy, 128);
+		bg.addColorStop(0, '#10232b');
+		bg.addColorStop(0.65, '#071015');
+		bg.addColorStop(1, '#030608');
+		ctx.fillStyle = bg;
+		ctx.fillRect(0, 0, w, h);
+
+		ctx.strokeStyle = rgbaStr(accentRgb, 0.08);
+		ctx.lineWidth = 1;
+		for (let y = 16; y < h; y += 16) {
+			ctx.beginPath();
+			ctx.moveTo(0, y);
+			ctx.lineTo(w, y);
+			ctx.stroke();
+		}
+
+		const gx = pointer[0] * 18;
+		const gy = pointer[1] * 14;
+		const mainHex = rgbToHex(accentRgb[0], accentRgb[1], accentRgb[2]);
+		const brightHex = rgbToHex(
+			Math.min(255, accentRgb[0] + 68),
+			Math.min(255, accentRgb[1] + 54),
+			Math.min(255, accentRgb[2] + 44),
+		);
+
+		if (oneShotKind === 'confused' || activeMood === 'confused') {
+			ctx.save();
+			ctx.translate(cx + gx * 0.35, cy + gy * 0.35);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 20;
+			ctx.fillStyle = brightHex;
+			ctx.beginPath();
+			ctx.ellipse(-36, -12, 20, 26, -0.08, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.beginPath();
+			ctx.ellipse(36, -6, 16, 11, 0.14, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.strokeStyle = '#fbbf24';
+			ctx.shadowColor = '#f59e0b';
+			ctx.lineWidth = 10;
+			ctx.lineCap = 'round';
+			ctx.beginPath();
+			ctx.moveTo(-26, 36);
+			ctx.quadraticCurveTo(-8, 22, 8, 38);
+			ctx.quadraticCurveTo(22, 50, 34, 30);
+			ctx.stroke();
+			ctx.restore();
+		} else if (oneShotKind === 'happy' || activeMood === 'happy') {
+			ctx.save();
+			ctx.translate(cx + gx * 0.25, cy + gy * 0.25);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 24;
+			ctx.strokeStyle = brightHex;
+			ctx.lineWidth = 14;
+			ctx.lineCap = 'round';
+			ctx.beginPath();
+			ctx.arc(-36, 4, 22, Math.PI * 1.12, Math.PI * 1.88);
+			ctx.stroke();
+			ctx.beginPath();
+			ctx.arc(36, 4, 22, Math.PI * 1.12, Math.PI * 1.88);
+			ctx.stroke();
+			ctx.lineWidth = 10;
+			ctx.beginPath();
+			ctx.arc(0, 22, 28, 0.16 * Math.PI, 0.84 * Math.PI);
+			ctx.stroke();
+			ctx.restore();
+		} else if (oneShotKind === 'surprise' || activeMood === 'surprised') {
+			ctx.save();
+			ctx.translate(cx, cy);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 26;
+			ctx.strokeStyle = brightHex;
+			ctx.lineWidth = 12;
+			ctx.beginPath();
+			ctx.arc(-38, -8, 22, 0, Math.PI * 2);
+			ctx.arc(38, -8, 22, 0, Math.PI * 2);
+			ctx.stroke();
+			ctx.beginPath();
+			ctx.arc(0, 40, 14, 0, Math.PI * 2);
+			ctx.stroke();
+			ctx.restore();
+		} else if (activity === 'working') {
+			ctx.save();
+			ctx.translate(cx + gx * 0.35, cy + gy * 0.35);
+			ctx.scale(1.24, 1.24);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 24;
+			const bob = Math.sin(t * 4.2) * 4;
+			const diskH = 15;
+			const rx = 45;
+			for (let i = 2; i >= 0; i--) {
+				const yy = -30 + i * 28 + bob;
+				const grad = ctx.createLinearGradient(-rx, yy, rx, yy);
+				grad.addColorStop(0, mainHex);
+				grad.addColorStop(0.5, brightHex);
+				grad.addColorStop(1, '#2dd4bf');
+				ctx.fillStyle = grad;
+				ctx.beginPath();
+				ctx.ellipse(0, yy + 13, rx, diskH, 0, 0, Math.PI);
+				ctx.lineTo(-rx, yy);
+				ctx.ellipse(0, yy, rx, diskH, 0, Math.PI, 0, true);
+				ctx.closePath();
+				ctx.fill();
+				ctx.fillStyle = i === 0 ? '#e0f2fe' : brightHex;
+				ctx.beginPath();
+				ctx.ellipse(0, yy, rx, diskH, 0, 0, Math.PI * 2);
+				ctx.fill();
+			}
+			ctx.strokeStyle = rgbaStr(accentRgb, 0.94);
+			ctx.lineWidth = 6.5;
+			ctx.save();
+			ctx.rotate(-0.24);
+			ctx.beginPath();
+			ctx.ellipse(0, 6, 82, 33, 0, 0.15, Math.PI * 1.72);
+			ctx.stroke();
+			for (let k = 0; k < 3; k++) {
+				const a = t * 2.6 + k * 2.1;
+				ctx.fillStyle = k === 0 ? '#ffffff' : brightHex;
+				ctx.beginPath();
+				ctx.arc(Math.cos(a) * 82, 6 + Math.sin(a) * 33, k === 0 ? 9.5 : 7, 0, Math.PI * 2);
+				ctx.fill();
+			}
+			ctx.restore();
+			ctx.restore();
+		} else if (activity === 'thinking') {
+			ctx.save();
+			ctx.translate(cx + gx * 0.45 - 6, cy + gy * 0.45 + 4);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 20;
+			ctx.strokeStyle = mainHex;
+			ctx.lineWidth = 8;
+			ctx.lineCap = 'round';
+			ctx.beginPath();
+			ctx.arc(0, 0, 72, t * 2.2, t * 2.2 + 2.4);
+			ctx.stroke();
+			ctx.strokeStyle = brightHex;
+			ctx.lineWidth = 6;
+			ctx.beginPath();
+			ctx.arc(0, 0, 50, -t * 3.1, -t * 3.1 + 3.4);
+			ctx.stroke();
+			for (let i = -1; i <= 1; i++) {
+				const pulse = 0.55 + 0.45 * Math.sin(t * 5.2 - i * 1.1);
+				ctx.fillStyle = rgbaStr(accentRgb, pulse);
+				ctx.beginPath();
+				ctx.arc(i * 24, 0, 7 + pulse * 4, 0, Math.PI * 2);
+				ctx.fill();
+			}
+			ctx.restore();
+		} else if (activity === 'searching') {
+			ctx.save();
+			ctx.translate(cx + gx * 0.35, cy + gy * 0.35);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 18;
+			ctx.strokeStyle = rgbaStr(accentRgb, 0.36);
+			ctx.lineWidth = 4;
+			ctx.beginPath();
+			ctx.arc(0, 0, 74, 0, Math.PI * 2);
+			ctx.stroke();
+			ctx.beginPath();
+			ctx.arc(0, 0, 44, 0, Math.PI * 2);
+			ctx.stroke();
+			const sweep = t * 3.2;
+			ctx.fillStyle = rgbaStr(accentRgb, 0.32);
+			ctx.beginPath();
+			ctx.moveTo(0, 0);
+			ctx.arc(0, 0, 76, sweep - 0.7, sweep);
+			ctx.closePath();
+			ctx.fill();
+			ctx.strokeStyle = brightHex;
+			ctx.lineWidth = 6;
+			ctx.beginPath();
+			ctx.moveTo(0, 0);
+			ctx.lineTo(Math.cos(sweep) * 76, Math.sin(sweep) * 76);
+			ctx.stroke();
+			ctx.restore();
+		} else if (activity === 'done') {
+			ctx.save();
+			ctx.translate(cx, cy);
+			const dt = clamp((t - stateEnteredAt) / 0.45, 0, 1);
+			const pop = 1 + Math.sin(dt * Math.PI) * 0.14;
+			ctx.scale(pop, pop);
+			ctx.shadowColor = '#34d399';
+			ctx.shadowBlur = 28;
+			ctx.strokeStyle = 'rgba(52, 211, 153, 0.42)';
+			ctx.lineWidth = 7;
+			ctx.beginPath();
+			ctx.arc(0, 0, 78, 0, Math.PI * 2);
+			ctx.stroke();
+			ctx.strokeStyle = '#6ee7b7';
+			ctx.lineWidth = 18;
+			ctx.lineCap = 'round';
+			ctx.lineJoin = 'round';
+			ctx.beginPath();
+			ctx.moveTo(-40, 4);
+			ctx.lineTo(-10, 34);
+			ctx.lineTo(46, -28);
+			ctx.stroke();
+			ctx.restore();
+		} else if (activity === 'error') {
+			ctx.save();
+			ctx.translate(cx, cy);
+			ctx.shadowColor = '#f43f5e';
+			ctx.shadowBlur = 24;
+			ctx.strokeStyle = '#fb7185';
+			ctx.lineWidth = 14;
+			ctx.lineCap = 'round';
+			ctx.beginPath();
+			ctx.moveTo(-36, -36);
+			ctx.lineTo(36, 36);
+			ctx.moveTo(36, -36);
+			ctx.lineTo(-36, 36);
+			ctx.stroke();
+			ctx.restore();
+		} else if (activity === 'sleeping') {
+			ctx.save();
+			ctx.translate(cx, cy + 8 + Math.sin(t * 1.3) * 4);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 12;
+			ctx.strokeStyle = rgbaStr(accentRgb, 0.65);
+			ctx.lineWidth = 12;
+			ctx.lineCap = 'round';
+			ctx.beginPath();
+			ctx.arc(-36, -4, 20, 0.15 * Math.PI, 0.85 * Math.PI);
+			ctx.stroke();
+			ctx.beginPath();
+			ctx.arc(36, -4, 20, 0.15 * Math.PI, 0.85 * Math.PI);
+			ctx.stroke();
+			ctx.restore();
+		} else if (activity === 'nudge') {
+			ctx.save();
+			ctx.translate(cx + 10, cy);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 22;
+			ctx.strokeStyle = brightHex;
+			ctx.fillStyle = brightHex;
+			ctx.lineWidth = 13;
+			ctx.lineCap = 'round';
+			ctx.beginPath();
+			ctx.arc(-36, -6, 19, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.beginPath();
+			ctx.arc(36, 4, 21, Math.PI * 1.15, Math.PI * 1.85);
+			ctx.stroke();
+			ctx.lineWidth = 9;
+			ctx.beginPath();
+			ctx.arc(0, 28, 26, 0.15 * Math.PI, 0.85 * Math.PI);
+			ctx.stroke();
+			ctx.restore();
+		} else {
+			const scanX = activity === 'reading' ? Math.sin(t * 5.4) * 24 : gx;
+			const scanY = activity === 'reading' ? 12 + Math.sin(t * 1.8) * 6 : gy;
+			ctx.save();
+			ctx.translate(cx + scanX, cy + scanY);
+			ctx.shadowColor = mainHex;
+			ctx.shadowBlur = 24;
+			const open = Math.max(0.08, 1 - blinkState);
+			const eyeH = (26 + pulseEnergy * 5) * open;
+			ctx.fillStyle = brightHex;
+			ctx.beginPath();
+			ctx.ellipse(-36, -4, 18, eyeH, 0, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.beginPath();
+			ctx.ellipse(36, -4, 18, eyeH, 0, 0, Math.PI * 2);
+			ctx.fill();
+			if (open > 0.35) {
+				ctx.fillStyle = '#ffffff';
+				ctx.beginPath();
+				ctx.arc(-30, -13, 6, 0, Math.PI * 2);
+				ctx.arc(42, -13, 6, 0, Math.PI * 2);
+				ctx.fill();
+			}
+			if (pulseEnergy > 0.15) {
+				for (let i = 0; i < 5; i++) {
+					const amp = (8 + pulseEnergy * 22) * (0.6 + 0.4 * Math.sin(t * 14 + i * 1.4));
+					ctx.fillStyle = rgbaStr(accentRgb, 0.85);
+					ctx.beginPath();
+					ctx.roundRect((i - 2) * 18 - 4, 42 - amp * 0.5, 8, amp, 4);
+					ctx.fill();
+				}
+			}
+			ctx.restore();
+		}
+
+		gl.activeTexture(gl.TEXTURE1);
+		gl.bindTexture(gl.TEXTURE_2D, visorTex);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
+	};
+
+	const drawFx = (t, oneShotKind) => {
+		if (!fxCtx) return;
+		fxCtx.clearRect(0, 0, stageW, stageH);
+		const cx = stagePad.left + boxW * 0.5;
+		const cy = stagePad.top + boxH * 0.5;
+		const r = Math.min(boxW, boxH) * 0.5;
+		const scale = Math.max(0.65, r / 36);
+
+		fxCtx.save();
+		if (activity === 'sleeping') {
+			const north = Math.min(r * 1.45, Math.max(20, stagePad.top * 0.62));
+			for (let i = 0; i < 3; i++) {
+				const p = (t * 0.36 + i / 3) % 1;
+				const x = cx + r * 0.34 + Math.sin(p * 4.5 + i) * 6 * scale + p * 10 * scale;
+				const y = cy - r * 0.68 - p * north;
+				const alpha = Math.sin(p * Math.PI) * 0.85;
+				fxCtx.font = `700 ${Math.round((9 + p * 6) * scale)}px Inter, system-ui, sans-serif`;
+				fxCtx.fillStyle = rgbaStr(accentRgb, alpha);
+				fxCtx.fillText(i === 2 ? 'Z' : 'z', x, y);
+			}
+		} else if (activity === 'working') {
+			for (let i = 0; i < 4; i++) {
+				const a = t * 2.5 + i * 1.57;
+				const x = cx + Math.cos(a) * r * 0.88;
+				const y = cy - r * 0.14 + Math.sin(a) * r * 0.34;
+				const front = Math.sin(a) > 0 ? 0.88 : 0.28;
+				fxCtx.fillStyle = rgbaStr(accentRgb, front);
+				fxCtx.beginPath();
+				fxCtx.arc(x, y, (front > 0.5 ? 2.6 : 1.7) * scale, 0, Math.PI * 2);
+				fxCtx.fill();
+			}
+		} else if (activity === 'thinking') {
+			const north = Math.min(r * 1.15, Math.max(14, stagePad.top * 0.45));
+			for (let i = 0; i < 3; i++) {
+				const p = (t * 0.52 + i / 3) % 1;
+				const x = cx + (i - 1) * 9 * scale + Math.sin(p * 4 + i) * 3.5 * scale;
+				const y = cy - r * 0.78 - p * north;
+				const alpha = Math.sin(p * Math.PI) * 0.75;
+				fxCtx.fillStyle = rgbaStr(accentRgb, alpha);
+				fxCtx.beginPath();
+				fxCtx.arc(x, y, (1.8 + p * 2.0) * scale, 0, Math.PI * 2);
+				fxCtx.fill();
+			}
+		} else if (activity === 'searching') {
+			const a = t * 2.6;
+			fxCtx.strokeStyle = rgbaStr(accentRgb, 0.55);
+			fxCtx.lineWidth = 1.8 * scale;
+			fxCtx.beginPath();
+			fxCtx.arc(cx, cy - r * 0.1, r * 0.94, a, a + 1.1);
+			fxCtx.stroke();
+		} else if (activity === 'done') {
+			const dt = clamp((t - stateEnteredAt) / 0.85, 0, 1);
+			if (dt < 1) {
+				for (let i = 0; i < 8; i++) {
+					const a = (i / 8) * Math.PI * 2 + 0.3;
+					const dist = r * (0.45 + dt * 0.72);
+					const x = cx + Math.cos(a) * dist;
+					const y = cy - r * 0.18 + Math.sin(a) * dist * 0.75;
+					const alpha = (1 - dt) * 0.9;
+					fxCtx.fillStyle = i % 2 === 0 ? `rgba(16,185,129,${alpha.toFixed(2)})` : rgbaStr(accentRgb, alpha);
+					fxCtx.beginPath();
+					fxCtx.arc(x, y, 2.8 * (1 - dt * 0.4) * scale, 0, Math.PI * 2);
+					fxCtx.fill();
+				}
+			}
+		} else if (oneShotKind === 'confused' || mood === 'confused') {
+			const north = Math.max(18, stagePad.top * 0.72);
+			for (let i = 0; i < 2; i++) {
+				const p = (t * 0.8 + i * 0.5) % 1;
+				const x = cx + (i === 0 ? -r * 0.48 : r * 0.48) + Math.sin(p * 6) * 4 * scale;
+				const y = cy - r * 0.62 - p * north;
+				const alpha = Math.sin(p * Math.PI) * 0.88;
+				fxCtx.font = `800 ${Math.round((12 + p * 4) * scale)}px Inter, system-ui, sans-serif`;
+				fxCtx.fillStyle = `rgba(217,119,6,${alpha.toFixed(2)})`;
+				fxCtx.fillText('?', x, y);
+			}
+		}
+		fxCtx.restore();
+	};
+
+	const cur = {
+		bendX: 0,
+		bendY: 0,
+		headTilt: 0,
+		squash: 0,
+		holoLift: 0,
+		holoTilt: 0,
+		tapPulse: 0,
+		tabletLift: 0,
+		toolsBoost: 0,
+		sleepDim: 0,
+		errorGlow: 0,
+		speakPulse: 0,
+	};
+
+	const renderFrame = (t) => {
+		if (destroyed) return;
+		const gazeGoal = explicitGaze || pointerTarget;
+		pointer[0] = lerp(pointer[0], gazeGoal[0], 0.12);
+		pointer[1] = lerp(pointer[1], gazeGoal[1], 0.12);
+		pulseEnergy = Math.max(0, pulseEnergy - 0.035);
+
+		if (t >= nextBlinkAt) {
+			const bp = (t - nextBlinkAt) / 0.16;
+			if (bp < 1) blinkState = Math.sin(bp * Math.PI);
+			else {
+				blinkState = 0;
+				nextBlinkAt = t + 2.4 + Math.random() * 2.6;
+			}
+		}
+
+		let oneShotKind = null;
+		let oneShotProg = 0;
+		if (oneShot) {
+			const elapsed = t - oneShotStart;
+			const dur = oneShot === 'confused' ? 1.85 : 1.15;
+			if (elapsed < dur) {
+				oneShotKind = oneShot;
+				oneShotProg = elapsed / dur;
+			} else {
+				oneShot = null;
+			}
+		}
+
+		const target = {
+			bendX: Math.sin(t * 1.15) * 0.08,
+			bendY: 0,
+			headTilt: Math.sin(t * 0.9) * 0.05,
+			squash: 0,
+			holoLift: Math.sin(t * 2.2) * 0.45,
+			holoTilt: Math.cos(t * 1.7) * 0.35,
+			tapPulse: 0,
+			tabletLift: 0,
+			toolsBoost: 0,
+			sleepDim: 0,
+			errorGlow: 0,
+			speakPulse: pulseEnergy,
+		};
+		let breathFreq = 1.9;
+		let breathAmp = 0.65;
+
+		if (activity === 'thinking') {
+			target.bendX = -0.22 + Math.sin(t * 1.4) * 0.08;
+			target.bendY = -0.06;
+			target.headTilt = -0.18 + Math.sin(t * 1.6) * 0.08;
+			target.tabletLift = 0.85 + Math.sin(t * 2.6) * 0.18;
+		} else if (activity === 'searching') {
+			target.bendX = Math.sin(t * 2.2) * 0.28;
+			target.headTilt = Math.sin(t * 2.2) * 0.22;
+			target.holoTilt = Math.cos(t * 2.4) * 0.55;
+		} else if (activity === 'working') {
+			const tap = Math.pow(Math.max(0, Math.sin(t * 5.2)), 3);
+			target.bendX = 0.14 + Math.sin(t * 2.6) * 0.06;
+			target.headTilt = 0.10 + tap * 0.08;
+			target.holoLift = 0.45 + Math.sin(t * 3.8) * 0.45 + tap * 0.35;
+			target.holoTilt = Math.sin(t * 3.1) * 0.6;
+			target.tapPulse = tap;
+			target.toolsBoost = 1;
+			breathFreq = 2.6;
+		} else if (activity === 'reading') {
+			target.bendX = 0.08 + Math.sin(t * 3.2) * 0.06;
+			target.bendY = -0.06;
+			target.headTilt = 0.08;
+		} else if (activity === 'done') {
+			const dt = clamp((t - stateEnteredAt) / 0.75, 0, 1);
+			const bounce = Math.sin(dt * Math.PI * 2) * Math.exp(-dt * 3.2);
+			target.bendY = 0.16 + bounce * 0.52;
+			target.squash = -bounce * 0.38;
+			target.holoLift = 0.55 + bounce * 0.4;
+		} else if (activity === 'error') {
+			target.bendX = Math.sin(t * 18) * 0.08 * Math.exp(-Math.max(0, t - stateEnteredAt) * 2.4);
+			target.bendY = -0.14;
+			target.errorGlow = 1;
+		} else if (activity === 'sleeping') {
+			breathFreq = 0.95;
+			breathAmp = 1.05;
+			target.bendX = -0.08;
+			target.bendY = -0.42 + Math.sin(t * 0.95) * 0.08;
+			target.headTilt = -0.22;
+			target.squash = 0.26;
+			target.holoLift = -0.65;
+			target.sleepDim = 1;
+		}
+
+		if (oneShotKind === 'confused' || mood === 'confused') {
+			target.bendX = -0.18 + Math.sin(t * 2.2) * 0.08;
+			target.headTilt = -0.44 + Math.sin(t * 3.0) * 0.10;
+		} else if (oneShotKind === 'happy' || mood === 'happy' || oneShotKind === 'hop') {
+			const hop = Math.sin(oneShotProg * Math.PI * 2) * Math.exp(-oneShotProg * 2.2);
+			target.bendY += Math.max(0, hop) * 0.55;
+			target.squash -= hop * 0.35;
+		} else if (oneShotKind === 'surprise' || mood === 'surprised') {
+			const pop = Math.sin(oneShotProg * Math.PI) * Math.exp(-oneShotProg * 2.5);
+			target.bendY += pop * 0.4;
+			target.squash -= pop * 0.42;
+		}
+
+		if (reducedMotion) {
+			target.bendX = 0;
+			target.bendY = activity === 'sleeping' ? -0.18 : 0;
+			target.headTilt = 0;
+			target.squash = 0;
+			target.holoLift = 0;
+			target.holoTilt = 0;
+			target.tapPulse = 0;
+			breathAmp = 0;
+		}
+
+		for (const k of Object.keys(cur)) {
+			cur[k] = lerp(cur[k], target[k], reducedMotion ? 0.35 : 0.14);
+		}
+
+		if (loadedImg && gl && corsTextureOk && glProgram && uLoc) {
+			drawVisor(t, mood, oneShotKind, oneShotProg);
+			gl.clearColor(0, 0, 0, 0);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+
+			const stageAspect = stageW / Math.max(1, stageH);
+			const fitScaleH = (boxH * 0.94) / Math.max(1, stageH);
+			const fitScaleW = (boxW * 0.94) / Math.max(1, stageH * imgAspect);
+			const ndcScale = Math.min(fitScaleH, fitScaleW) * 2.0;
+			const centerX = ((stagePad.left + boxW * 0.5) / Math.max(1, stageW)) * 2.0 - 1.0;
+			const centerY = 1.0 - ((stagePad.top + boxH * 0.5) / Math.max(1, stageH)) * 2.0;
+
+			gl.uniform1f(uLoc.aspect, stageAspect);
+			gl.uniform1f(uLoc.imgAspect, imgAspect);
+			gl.uniform1f(uLoc.scale, ndcScale);
+			gl.uniform2f(uLoc.offset, centerX, centerY);
+			gl.uniform1f(uLoc.groundY, rig.groundY ?? 0.88);
+			gl.uniform1f(uLoc.breath, Math.sin(t * breathFreq) * breathAmp);
+			gl.uniform1f(uLoc.bendX, cur.bendX);
+			gl.uniform1f(uLoc.bendY, cur.bendY);
+			gl.uniform1f(uLoc.headTilt, cur.headTilt);
+			gl.uniform1f(uLoc.squash, cur.squash);
+			gl.uniform1f(uLoc.holoLift, cur.holoLift);
+			gl.uniform1f(uLoc.holoTilt, cur.holoTilt);
+			gl.uniform1f(uLoc.tapPulse, cur.tapPulse);
+			gl.uniform1f(uLoc.tabletLift, cur.tabletLift);
+			gl.uniform1f(uLoc.hasHolo, rig.holo ? 1.0 : 0.0);
+			if (rig.holo) {
+				gl.uniform4f(uLoc.holoRect, rig.holo.x, rig.holo.y, rig.holo.w, rig.holo.h);
+			} else {
+				gl.uniform4f(uLoc.holoRect, 2.0, 2.0, 0.01, 0.01);
+			}
+			gl.uniform2f(uLoc.gaze, pointer[0], pointer[1]);
+			gl.uniform1f(uLoc.hasVisor, rig.visor ? 1.0 : 0.0);
+			if (rig.visor) {
+				gl.uniform4f(uLoc.visor, rig.visor.cx, rig.visor.cy, rig.visor.rx, rig.visor.ry);
+			} else {
+				gl.uniform4f(uLoc.visor, -2.0, -2.0, 0.01, 0.01);
+			}
+			if (rig.tapPoint) {
+				gl.uniform2f(uLoc.tapPoint, rig.tapPoint.x, rig.tapPoint.y);
+			} else {
+				gl.uniform2f(uLoc.tapPoint, -2.0, -2.0);
+			}
+			gl.uniform3f(uLoc.accent, accentNorm[0], accentNorm[1], accentNorm[2]);
+			gl.uniform1f(uLoc.style, styleNum);
+			gl.uniform1f(uLoc.time, t);
+			gl.uniform1f(uLoc.toolsBoost, cur.toolsBoost);
+			gl.uniform1f(uLoc.sleepDim, cur.sleepDim);
+			gl.uniform1f(uLoc.errorGlow, cur.errorGlow);
+			gl.uniform1f(uLoc.speakPulse, cur.speakPulse);
+			gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
+		} else if (loadedImg && fallbackCtx) {
+			const cw = glCanvas.width;
+			const ch = glCanvas.height;
+			const sx = cw / Math.max(1, stageW);
+			const sy = ch / Math.max(1, stageH);
+			fallbackCtx.setTransform(sx, 0, 0, sy, 0, 0);
+			fallbackCtx.clearRect(0, 0, stageW, stageH);
+			const fitH = boxH * 0.94;
+			const fitW = fitH * imgAspect;
+			const drawW = fitW > boxW * 0.94 ? boxW * 0.94 : fitW;
+			const drawH = drawW / Math.max(0.01, imgAspect);
+			const pivotX = stagePad.left + boxW * 0.5;
+			const pivotY = stagePad.top + boxH * 0.5 + drawH * 0.36;
+			fallbackCtx.save();
+			fallbackCtx.translate(pivotX + cur.bendX * 6, pivotY - cur.bendY * 6);
+			fallbackCtx.rotate(cur.bendX * 0.14 + cur.headTilt * 0.18);
+			fallbackCtx.scale(1 + cur.squash * 0.05, 1 - cur.squash * 0.05);
+			fallbackCtx.drawImage(loadedImg, -drawW * 0.5, -drawH * 0.86, drawW, drawH);
+			fallbackCtx.restore();
+		}
+
+		drawFx(t, oneShotKind);
+	};
+
+	const loop = (nowMs) => {
+		if (destroyed) return;
+		renderFrame(nowMs * 0.001);
+		if (!reducedMotion) {
+			rafId = requestAnimationFrame(loop);
+		} else {
+			rafId = 0;
+		}
+	};
+
+	const ensureRunning = () => {
+		if (destroyed) return;
+		if (reducedMotion) {
+			if (rafId) {
+				cancelAnimationFrame(rafId);
+				rafId = 0;
+			}
+			renderFrame(performance.now() * 0.001);
+			return;
+		}
+		if (!rafId) rafId = requestAnimationFrame(loop);
+	};
+	ensureRunning();
+
+	return {
+		set: (patch = {}) => {
+			if (patch.clearOneShots) oneShot = null;
+			if (patch.activity && patch.activity !== activity) {
+				activity = patch.activity;
+				stateEnteredAt = performance.now() * 0.001;
+			}
+			if (patch.mood !== undefined) mood = patch.mood;
+			if (patch.gaze !== undefined) {
+				explicitGaze = Array.isArray(patch.gaze) && patch.gaze.length === 2 ? patch.gaze : null;
+			}
+			if (reducedMotion) renderFrame(performance.now() * 0.001);
+		},
+		play: (name) => {
+			oneShot = name;
+			oneShotStart = performance.now() * 0.001;
+			if (reducedMotion) renderFrame(performance.now() * 0.001);
+		},
+		pulse: (kind) => {
+			pulseEnergy = Math.min(1, pulseEnergy + (kind === 'sentence' ? 0.85 : 0.45));
+		},
+		setStagePad: (pad = {}) => {
+			const next = {
+				top: Math.max(0, Math.round(pad.top || 0)),
+				right: Math.max(0, Math.round(pad.right || 0)),
+				bottom: Math.max(0, Math.round(pad.bottom || 0)),
+				left: Math.max(0, Math.round(pad.left || 0)),
+			};
+			if (
+				next.top !== stagePad.top ||
+				next.right !== stagePad.right ||
+				next.bottom !== stagePad.bottom ||
+				next.left !== stagePad.left
+			) {
+				stagePad = next;
+				syncLayout();
+				if (reducedMotion) renderFrame(performance.now() * 0.001);
+			}
+		},
+		setReducedMotion: (next) => {
+			reducedMotion = !!next;
+			ensureRunning();
+		},
+		destroy: () => {
+			destroyed = true;
+			if (rafId) cancelAnimationFrame(rafId);
+			if (typeof window !== 'undefined') window.removeEventListener('pointermove', onPointerMove);
+			stage.remove();
+		},
+	};
+};

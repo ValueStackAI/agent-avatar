@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-AvatarKind = Literal["glass", "liquid", "core", "pod", "mesh", "ghost", "halo", "face"]
+AvatarKind = Literal["glass", "liquid", "core", "pod", "mesh", "ghost", "halo", "face", "image"]
 AvatarStyle = Literal["live", "sketch", "riso", "hologram", "pixel", "crt", "chrome", "thermal"]
 AvatarEyeStyle = Literal["none", "pill", "round", "glint", "arc", "slit", "diamond", "rings"]
 AvatarEyeTint = Literal["mono", "color"]
@@ -42,6 +42,36 @@ class AvatarBehavior(BaseModel):
     spatial_stage: bool = Field(default=True, alias="spatialStage")
 
 
+class AvatarImageRegion(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class AvatarImageVisor(BaseModel):
+    cx: float
+    cy: float
+    rx: float
+    ry: float
+    shape: Literal["circle", "ellipse"] = "circle"
+
+
+class AvatarImagePoint(BaseModel):
+    x: float
+    y: float
+
+
+class AvatarImageRig(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    ground_y: float | None = Field(default=None, alias="groundY")
+    accent: str | None = None
+    visor: AvatarImageVisor | None = None
+    holo: AvatarImageRegion | None = None
+    tap_point: AvatarImagePoint | None = Field(default=None, alias="tapPoint")
+
+
 class AvatarDescriptor(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -51,9 +81,11 @@ class AvatarDescriptor(BaseModel):
     style: AvatarStyle = "live"
     options: AvatarOptions = Field(default_factory=AvatarOptions)
     behavior: AvatarBehavior = Field(default_factory=AvatarBehavior)
+    image_url: str | None = Field(default=None, alias="imageUrl")
+    image_rig: AvatarImageRig | None = Field(default=None, alias="imageRig")
     fallback_image_url: str | None = Field(default=None, alias="fallbackImageUrl")
 
-    def to_wire(self) -> dict[str, str | dict[str, str | int | bool] | None]:
+    def to_wire(self) -> dict[str, str | dict[str, str | int | float | bool | dict[str, str | float] | None] | None]:
         return self.model_dump(by_alias=True, exclude_none=True)
 
 

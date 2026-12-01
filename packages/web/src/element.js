@@ -1,4 +1,5 @@
 import { createEntity } from './entity-player.js';
+import { createImageEntity } from './image-player.js';
 import {
 	createAgUiBridge,
 	engineActivityOf,
@@ -49,7 +50,10 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 		const spec = toEngineSpec(desc, { dark, fps: options.fps ?? 0, seed: options.seed ?? 101 });
 		const box = Math.max(container.offsetWidth || 0, container.offsetHeight || 0);
 		const framing = options.framing || (box > 0 && box <= 128 ? 'thumb' : 'full');
-		entity = createEntity(container, spec, {
+		const createFn = spec.kind === 'image' && spec.imageUrl ? createImageEntity : createEntity;
+		const mountSpec =
+			spec.kind === 'image' && !spec.imageUrl ? { ...spec, kind: 'glass' } : spec;
+		entity = createFn(container, mountSpec, {
 			activity: engineActivityOf(activity),
 			mood: 'neutral',
 			framing,
@@ -63,7 +67,7 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 		const gaze = next === 'reading' ? choreo.resolveAttention('composer') : null;
 		const hasBubbleKnock = next === 'nudge' && isBubbleInteraction() && choreo.getAnchors()?.message instanceof Element;
 		entity?.set({
-			activity: engineActivityOf(hasBubbleKnock ? 'waiting' : next),
+			activity: engineActivityOf(hasBubbleKnock && desc.kind !== 'image' ? 'waiting' : next),
 			mood: 'neutral',
 			gaze,
 			clearOneShots: true,
