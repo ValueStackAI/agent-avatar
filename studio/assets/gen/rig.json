@@ -14,12 +14,12 @@
   },
   "parts": {
     "body": {
-      "src": "/studio/assets/gen/body.webp",
+      "src": "./assets/gen/body.webp",
       "width": 512,
       "height": 768
     },
     "rightArm": {
-      "src": "/studio/assets/gen/right-arm.webp",
+      "src": "./assets/gen/right-arm.webp",
       "width": 172,
       "shoulder": {
         "x": 156,
@@ -31,7 +31,7 @@
       }
     },
     "leftArm": {
-      "src": "/studio/assets/gen/left-arm.webp",
+      "src": "./assets/gen/left-arm.webp",
       "width": 166,
       "shoulder": {
         "x": 340,
@@ -47,7 +47,7 @@
       }
     },
     "holo": {
-      "src": "/studio/assets/gen/holo.webp",
+      "src": "./assets/gen/holo.webp",
       "width": 158,
       "offset": {
         "x": 188,

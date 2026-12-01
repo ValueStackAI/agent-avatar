@@ -4,7 +4,7 @@ import {
 	analyzeAvatarImage,
 	normalizeDescriptor,
 	registerAvatarElement,
-} from '/packages/web/src/index.js';
+} from '../packages/web/src/index.js';
 
 registerAvatarElement();
 
@@ -24,6 +24,8 @@ const imageFileInput = document.getElementById('image-file');
 const rigSmartBtn = document.getElementById('rig-smart');
 const rigMeshBtn = document.getElementById('rig-mesh');
 const rigStatus = document.getElementById('rig-status');
+const ingestReport = document.getElementById('ingest-report');
+const dropZone = document.getElementById('drop-zone');
 const themeLightBtn = document.getElementById('theme-light');
 const themeDarkBtn = document.getElementById('theme-dark');
 
@@ -155,21 +157,62 @@ inspectLayersBtn.onclick = () => {
 	for (const av of allAvatars) av.setInspectLayers?.(state.inspectLayers);
 };
 
-imageFileInput.addEventListener('change', async (ev) => {
-	const file = ev.target.files?.[0];
+const ingestFile = async (file) => {
 	if (!file) return;
-	rigStatus.textContent = 'Analyzing feet, visor, and props...';
+	state.kind = 'image';
+	setActiveBtn(avatarGrid, 'image');
+	rigStatus.textContent = 'Ingesting image: checking alpha, ground line, visor, and props...';
+	ingestReport.style.display = 'none';
 	const reader = new FileReader();
 	reader.onload = async () => {
-		state.imageUrl = String(reader.result);
-		state.detectedRig = await analyzeAvatarImage(state.imageUrl);
-		const parts = ['grounded mesh'];
-		if (state.detectedRig.visor) parts.push('live visor');
-		if (state.detectedRig.holo) parts.push('floating prop');
-		rigStatus.textContent = `Detected: ${parts.join(' · ')} (${state.detectedRig.accent || '#22d3ee'})`;
+		const dataUrl = String(reader.result);
+		state.imageUrl = dataUrl;
+		const img = new Image();
+		await new Promise((resolve) => {
+			img.onload = resolve;
+			img.src = dataUrl;
+		});
+		const rig = await analyzeAvatarImage(img);
+		state.detectedRig = rig;
+
+		const cv = document.createElement('canvas');
+		cv.width = 64;
+		cv.height = 64;
+		const c2 = cv.getContext('2d', { willReadFrequently: true });
+		c2.drawImage(img, 0, 0, 64, 64);
+		const d = c2.getImageData(0, 0, 64, 64).data;
+		const cornerAlphas = [d[3], d[(63) * 4 + 3], d[(63 * 64) * 4 + 3], d[(64 * 64 - 1) * 4 + 3]];
+		const hasAlphaCutout = cornerAlphas.some((a) => a < 200);
+
+		const lines = [
+			`<b>Dimensions:</b> ${img.naturalWidth} × ${img.naturalHeight}px`,
+			`<b>Cutout:</b> ${hasAlphaCutout ? 'Transparent PNG/WebP ✓' : 'Solid background (needs cutout in backend ingest)'}`,
+			`<b>Ground anchor:</b> y = ${Math.round((rig.groundY ?? 0.88) * 100)}%`,
+			`<b>Accent color:</b> <span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:${rig.accent || '#22d3ee'};vertical-align:middle;margin-right:4px"></span>${rig.accent || '#22d3ee'}`,
+			`<b>Visor / screen:</b> ${rig.visor ? `Detected (${Math.round(rig.visor.cx * 100)}%, ${Math.round(rig.visor.cy * 100)}%) ✓` : 'None detected (mesh-only face)'}`,
+			`<b>Floating prop:</b> ${rig.holo ? 'Detected ✓' : 'None detected'}`,
+			`<b>Limb separation:</b> Single-layer right now — backend AI decomposition splits arms &amp; held props into a puppet rig (see Articulated puppet).`,
+		];
+		ingestReport.innerHTML = lines.join('<br>');
+		ingestReport.style.display = 'block';
+		rigStatus.textContent = 'Assessment complete — live preview active.';
 		renderDescriptor();
 	};
 	reader.readAsDataURL(file);
+};
+
+imageFileInput.addEventListener('change', (ev) => ingestFile(ev.target.files?.[0]));
+dropZone.addEventListener('dragover', (ev) => {
+	ev.preventDefault();
+	dropZone.style.filter = 'brightness(1.12)';
+});
+dropZone.addEventListener('dragleave', () => {
+	dropZone.style.filter = '';
+});
+dropZone.addEventListener('drop', (ev) => {
+	ev.preventDefault();
+	dropZone.style.filter = '';
+	ingestFile(ev.dataTransfer?.files?.[0]);
 });
 
 rigSmartBtn.onclick = () => {
@@ -195,37 +238,49 @@ const applyStageTheme = (isLight) => {
 themeLightBtn.onclick = () => applyStageTheme(true);
 themeDarkBtn.onclick = () => applyStageTheme(false);
 
+const DEMO_SCENARIOS = {
+	turn: [
+		[0, { type: 'RUN_STARTED', threadId: 'demo-1', runId: 'run-1' }],
+		[450, { type: 'REASONING_START' }],
+		[1500, { type: 'TOOL_CALL_START', toolCallId: 'tc_1', toolCallName: 'web_search' }],
+		[1900, { type: 'TOOL_CALL_END', toolCallId: 'tc_1' }],
+		[2200, { type: 'TOOL_CALL_START', toolCallId: 'tc_2', toolCallName: 'run_sql_query' }],
+		[1800, { type: 'TOOL_CALL_END', toolCallId: 'tc_2' }],
+		[400, { type: 'CUSTOM', name: 'avatar.affect', value: { mood: 'surprised', intensity: 0.9, ttlMs: 1400 } }],
+		[1200, { type: 'TEXT_MESSAGE_CONTENT', delta: 'Found a 38% drop in latency after indexing.' }],
+		[650, { type: 'RUN_FINISHED', threadId: 'demo-1', runId: 'run-1' }],
+	],
+	waiting: [
+		[0, { type: 'RUN_STARTED', threadId: 'demo-2', runId: 'run-2' }],
+		[1100, { type: 'TOOL_CALL_START', toolCallId: 'tc_3', toolCallName: 'prepare_deployment' }],
+		[1300, { type: 'TOOL_CALL_END', toolCallId: 'tc_3' }],
+		[500, { type: 'CUSTOM', name: 'avatar.affect', value: { mood: 'confused', intensity: 0.8, ttlMs: 1600 } }],
+		[1300, { type: 'RUN_FINISHED', threadId: 'demo-2', runId: 'run-2', result: { awaitingUserInput: true } }],
+		[2200, { type: 'CUSTOM', name: 'avatar.activity', value: { activity: 'nudge', reason: 'awaiting_reply' } }],
+	],
+	error: [
+		[0, { type: 'RUN_STARTED', threadId: 'demo-3', runId: 'run-3' }],
+		[1000, { type: 'TOOL_CALL_START', toolCallId: 'tc_4', toolCallName: 'fetch_records' }],
+		[1300, { type: 'RUN_ERROR', message: 'Upstream API timed out after 30s' }],
+	],
+};
+
 const runScenario = async (scenario) => {
 	activeStream?.abort();
 	eventLog.innerHTML = '';
 	statusMeta.textContent = `Streaming AG-UI scenario: ${scenario}...`;
 	const ctrl = new AbortController();
 	activeStream = ctrl;
-	try {
-		const res = await fetch(`/api/demo-agui?scenario=${encodeURIComponent(scenario)}`, {
-			headers: { Accept: 'text/event-stream' },
-			signal: ctrl.signal,
-		});
-		const reader = res.body.getReader();
-		const dec = new TextDecoder();
-		let buf = '';
-		while (true) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			buf += dec.decode(value, { stream: true });
-			const parts = buf.split(/\r?\n\r?\n/);
-			buf = parts.pop() || '';
-			for (const block of parts) {
-				const raw = block.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n');
-				if (!raw || raw === '[DONE]') continue;
-				const ev = JSON.parse(raw);
-				appendLog(ev);
-				for (const av of allAvatars) av.handleAgUiEvent(ev);
-				statusMeta.textContent = `Live AG-UI event: ${ev.type}${ev.toolCallName ? ` (${ev.toolCallName})` : ev.name ? ` (${ev.name})` : ''}`;
-			}
+	const steps = DEMO_SCENARIOS[scenario] || DEMO_SCENARIOS.turn;
+	for (const [delayMs, ev] of steps) {
+		if (ctrl.signal.aborted) return;
+		if (delayMs > 0) {
+			await new Promise((resolve) => setTimeout(resolve, delayMs));
 		}
-	} catch (err) {
-		if (err?.name !== 'AbortError') statusMeta.textContent = `Stream error: ${err.message}`;
+		if (ctrl.signal.aborted) return;
+		appendLog(ev);
+		for (const av of allAvatars) av.handleAgUiEvent(ev);
+		statusMeta.textContent = `Live AG-UI event: ${ev.type}${ev.toolCallName ? ` (${ev.toolCallName})` : ev.name ? ` (${ev.name})` : ''}`;
 	}
 };
 
@@ -254,7 +309,7 @@ setActiveBtn(avatarGrid, state.kind);
 setActiveBtn(styleGrid, state.style);
 setActiveBtn(behaviourGrid, state.activeBehaviour);
 
-fetch('/studio/assets/gen/rig.json')
+fetch('./assets/gen/rig.json')
 	.then((r) => r.json())
 	.then((rig) => {
 		state.puppetRig = rig;
