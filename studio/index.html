@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Avatar Studio — Live Playground</title>
+<title>Agent Avatar Studio — Character Breakdown &amp; Live Stage</title>
 <style>
 :root {
 	--bg: #0b0d11;
@@ -13,30 +13,38 @@
 	--text: #e8edf5;
 	--muted: #8b95a7;
 	--accent: #22d3ee;
-	--stage-bg: radial-gradient(520px 320px at 32% 48%, rgba(34,211,238,0.11), transparent 70%), #0e1118;
+	--stage-bg: radial-gradient(560px 340px at 30% 45%, rgba(34,211,238,0.11), transparent 72%), #0e1118;
+	--card-bg: #151a24;
+	--card-border: rgba(255,255,255,0.10);
+	--card-text: #e8edf5;
+	--card-muted: #94a3b8;
 	--bubble-bg: #171c26;
 	--bubble-border: rgba(255,255,255,0.12);
 	--bubble-text: #e8edf5;
 }
 body.light-stage {
-	--stage-bg: radial-gradient(520px 320px at 32% 48%, rgba(34,211,238,0.12), transparent 70%), linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%);
+	--stage-bg: radial-gradient(560px 340px at 30% 45%, rgba(34,211,238,0.12), transparent 72%), linear-gradient(180deg, #ffffff 0%, #f4f7fb 100%);
+	--card-bg: #ffffff;
+	--card-border: rgba(15,23,42,0.10);
+	--card-text: #0f172a;
+	--card-muted: #64748b;
 	--bubble-bg: #ffffff;
 	--bubble-border: rgba(15,23,42,0.12);
 	--bubble-text: #0f172a;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, -apple-system, sans-serif; }
-.layout { display: grid; grid-template-columns: 300px 1fr 330px; height: 100vh; }
-.panel { background: var(--panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.layout { display: grid; grid-template-columns: 280px 1fr 300px; height: 100vh; }
+.panel { background: var(--panel); border-right: 1px solid var(--border); padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
 .panel.right { border-right: 0; border-left: 1px solid var(--border); }
-.brand { display: flex; align-items: center; justify-content: space-between; font-weight: 650; font-size: 15px; }
-.badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(34,211,238,0.16); color: #67e8f9; font-weight: 600; }
-.sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
-.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.brand { display: flex; align-items: center; justify-content: space-between; font-weight: 650; font-size: 14.5px; }
+.badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; background: rgba(34,211,238,0.16); color: #67e8f9; font-weight: 600; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+.sec-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 650; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 6px; font: inherit; font-size: 12px; cursor: pointer; transition: border-color 140ms, background 140ms; text-align: center; }
+.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 6px; font: inherit; font-size: 12px; cursor: pointer; transition: border-color 140ms, background 140ms; text-align: center; }
 .btn:hover { border-color: rgba(255,255,255,0.24); }
 .btn.active { border-color: var(--accent); background: rgba(34,211,238,0.16); color: #fff; }
 .btn.accent { background: linear-gradient(180deg, #06b6d4 0%, #0891b2 100%); border-color: rgba(103,232,249,0.4); color: #fff; font-weight: 600; }
@@ -50,24 +58,74 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .text-input { width: 100%; background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; color: var(--text); font: inherit; font-size: 12px; }
 .text-input:focus { outline: none; border-color: var(--accent); }
 .report-card { background: #090b10; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 11px; line-height: 1.5; color: #cbd5e1; }
-.stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px; position: relative; background: var(--stage-bg); transition: background 200ms ease; }
-.stage-top { position: absolute; top: 16px; right: 20px; display: flex; gap: 8px; z-index: 20; }
-.hero-row { display: flex; align-items: center; gap: 28px; max-width: 660px; width: 100%; padding: 20px 10px 8px; }
+
+.main-wrap { display: flex; flex-direction: column; height: 100vh; overflow-y: auto; background: var(--stage-bg); color: var(--card-text); }
+.stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--card-border); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 30; }
+.tab-group { display: inline-flex; background: rgba(100,116,139,0.14); border-radius: 9px; padding: 3px; gap: 3px; }
+.tab-btn { border: 0; background: transparent; color: var(--card-muted); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
+.tab-btn.active { background: var(--card-bg); color: var(--card-text); box-shadow: 0 1px 3px rgba(15,23,42,0.12); }
+
+.view-panel { padding: 18px 22px 26px; display: flex; flex-direction: column; gap: 16px; max-width: 920px; width: 100%; margin: 0 auto; }
+.view-panel.hidden { display: none; }
+
+.breakdown-grid { display: grid; grid-template-columns: 168px 1fr 204px; gap: 12px; align-items: stretch; }
+.b-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 2px 10px -6px rgba(15,23,42,0.12); }
+.b-step { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0891b2; }
+.b-title { font-size: 12.5px; font-weight: 650; color: var(--card-text); }
+.source-frame { flex: 1; display: flex; align-items: center; justify-content: center; background: rgba(148,163,184,0.08); border-radius: 10px; padding: 8px; min-height: 170px; }
+.source-frame img { max-width: 100%; max-height: 176px; object-fit: contain; }
+
+.parts-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; flex: 1; }
+.part-tile { display: flex; align-items: center; gap: 9px; background: rgba(148,163,184,0.08); border: 1px solid var(--card-border); border-radius: 10px; padding: 7px 9px; cursor: pointer; transition: border-color 140ms, opacity 140ms; }
+.part-tile.off { opacity: 0.45; }
+.part-tile:hover { border-color: rgba(8,145,178,0.45); }
+.part-thumb { width: 42px; height: 42px; border-radius: 8px; background: rgba(15,23,42,0.05); object-fit: contain; padding: 3px; flex-shrink: 0; }
+.part-meta { min-width: 0; flex: 1; }
+.part-name { font-size: 11.5px; font-weight: 650; color: var(--card-text); }
+.part-role { font-size: 10.5px; color: var(--card-muted); }
+.pill-toggle { font-size: 10px; font-weight: 650; padding: 2px 6px; border-radius: 999px; background: rgba(8,145,178,0.14); color: #0891b2; }
+.part-tile.off .pill-toggle { background: rgba(100,116,139,0.16); color: var(--card-muted); }
+
+.artifact-col { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+
+.face-stage-grid { display: grid; grid-template-columns: 245px 1fr; gap: 12px; align-items: stretch; }
+.face-list { display: flex; flex-direction: column; gap: 6px; }
+.face-opt { display: flex; flex-direction: column; gap: 2px; text-align: left; background: rgba(148,163,184,0.08); border: 1px solid var(--card-border); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: var(--card-text); transition: border-color 140ms, background 140ms; }
+.face-opt:hover { border-color: rgba(8,145,178,0.45); }
+.face-opt.active { border-color: #0891b2; background: rgba(8,145,178,0.12); box-shadow: 0 0 0 1px rgba(8,145,178,0.25); }
+.face-opt-name { font-size: 12px; font-weight: 650; display: flex; align-items: center; justify-content: space-between; }
+.face-opt-desc { font-size: 10.5px; color: var(--card-muted); line-height: 1.35; }
+.face-tag { font-size: 9.5px; font-weight: 650; padding: 1px 6px; border-radius: 999px; background: rgba(8,145,178,0.14); color: #0891b2; }
+
+.live-preview-box { display: flex; flex-direction: column; gap: 12px; justify-content: space-between; }
+.hero-row { display: flex; align-items: center; gap: 24px; width: 100%; padding: 10px 6px 4px; }
 .hero-avatar-wrap { position: relative; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; }
-.stage-card { flex: 1; background: var(--bubble-bg); border: 1px solid var(--bubble-border); color: var(--bubble-text); border-radius: 16px; padding: 16px 20px; box-shadow: 0 6px 22px -12px rgba(15,23,42,0.24); position: relative; }
-.bubble { font-size: 14px; line-height: 1.55; }
-.bubble-meta { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+.stage-card { flex: 1; background: var(--bubble-bg); border: 1px solid var(--bubble-border); color: var(--bubble-text); border-radius: 16px; padding: 15px 18px; box-shadow: 0 6px 22px -12px rgba(15,23,42,0.18); position: relative; }
+.bubble { font-size: 13.5px; line-height: 1.55; }
+.bubble-meta { font-size: 11px; color: var(--card-muted); margin-top: 7px; }
+.quick-strip { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: space-between; }
+.quick-btns { display: flex; flex-wrap: wrap; gap: 5px; }
+.qbtn { border: 1px solid var(--card-border); background: rgba(148,163,184,0.10); color: var(--card-text); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
+.qbtn.active { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+.qbtn.accent { background: linear-gradient(180deg, #06b6d4 0%, #0891b2 100%); color: #fff; border-color: rgba(8,145,178,0.4); }
+
+.chat-stage-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding-top: 18px; }
 .composer { width: 100%; max-width: 660px; display: flex; gap: 8px; }
 .composer input { flex: 1; background: var(--bubble-bg); border: 1px solid var(--bubble-border); border-radius: 10px; padding: 10px 14px; color: var(--bubble-text); font: inherit; }
 .composer input:focus { outline: none; border-color: var(--accent); }
-.sizes { display: flex; align-items: flex-end; gap: 28px; padding-top: 8px; }
-.sz { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
-.log { flex: 1; background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 200px; }
+.sizes { display: flex; align-items: flex-end; gap: 28px; padding-top: 4px; }
+.sz { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--card-muted); font-size: 11px; }
+
+.log { flex: 1; background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 180px; }
 .log-row { padding: 6px 8px; border-radius: 6px; background: rgba(255,255,255,0.03); border-left: 2px solid var(--accent); word-break: break-word; }
 .log-row.custom { border-left-color: #d97aff; }
 .log-row.err { border-left-color: #ff5d6c; }
-.code { background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b7c8e6; white-space: pre-wrap; margin: 0; max-height: 220px; overflow: auto; }
-@media (max-width: 1040px) { .layout { grid-template-columns: 1fr; height: auto; } }
+.code { background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 10.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b7c8e6; white-space: pre-wrap; margin: 0; max-height: 220px; overflow: auto; }
+@media (max-width: 1180px) {
+	.layout { grid-template-columns: 260px 1fr; }
+	.panel.right { display: none; }
+	.breakdown-grid, .face-stage-grid { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body class="light-stage">
@@ -96,49 +154,108 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 		</div>
 
 		<div>
-			<div class="sec-head">
-				<span class="sec-title">Procedural Avatars</span>
-			</div>
+			<div class="sec-head"><span class="sec-title">Procedural Avatars</span></div>
 			<div id="avatar-grid" class="grid-2"></div>
 		</div>
 
 		<div id="style-section">
-			<div class="sec-head">
-				<span class="sec-title">Style</span>
-			</div>
+			<div class="sec-head"><span class="sec-title">Style</span></div>
 			<div id="style-grid" class="grid-4"></div>
 		</div>
 
 		<div>
-			<div class="sec-head">
-				<span class="sec-title">Behaviours</span>
-			</div>
+			<div class="sec-head"><span class="sec-title">Behaviours</span></div>
 			<div id="behaviour-grid" class="grid-3"></div>
 		</div>
 	</aside>
 
-	<main class="stage">
-		<div class="stage-top">
-			<button class="btn active" id="theme-light" type="button">Light stage</button>
-			<button class="btn" id="theme-dark" type="button">Dark stage</button>
-		</div>
-		<div class="hero-row">
-			<div class="hero-avatar-wrap">
-				<agent-avatar id="hero" kind="puppet" style-preset="live" size="240" theme="light"></agent-avatar>
+	<main class="main-wrap">
+		<div class="stage-bar">
+			<div class="tab-group" role="tablist">
+				<button id="tab-breakdown" class="tab-btn active" type="button">Character Breakdown</button>
+				<button id="tab-stage" class="tab-btn" type="button">Live Chat Stage</button>
 			</div>
-			<div class="stage-card" id="message-bubble" data-message-branding="studio">
-				<div class="bubble" id="status-line">I checked 42 pipeline specs and caught 3 schema drifts before tomorrow's deploy. Click Nudge to watch the hand knock on this bubble.</div>
-				<div class="bubble-meta" id="status-meta">Gen · articulated 5-layer rig (@agent-avatar/web)</div>
+			<div class="tab-group">
+				<button id="theme-light" class="tab-btn active" type="button">Light</button>
+				<button id="theme-dark" class="tab-btn" type="button">Dark</button>
 			</div>
 		</div>
-		<div class="sizes">
-			<div class="sz"><agent-avatar id="sz-80" kind="puppet" size="80" theme="light"></agent-avatar><span>80px</span></div>
-			<div class="sz"><agent-avatar id="sz-64" kind="puppet" size="64" theme="light"></agent-avatar><span>64px</span></div>
-			<div class="sz"><agent-avatar id="sz-40" kind="puppet" size="40" theme="light"></agent-avatar><span>40px</span></div>
-		</div>
-		<div class="composer">
-			<input id="composer-input" type="text" placeholder="Type here to trigger reading + attention choreography...">
-		</div>
+
+		<section id="view-breakdown" class="view-panel">
+			<div class="breakdown-grid">
+				<div class="b-card">
+					<div class="b-step">1 · Uploaded Source</div>
+					<div class="b-title" id="bd-source-title">Gen (Original PNG)</div>
+					<div class="source-frame">
+						<img id="bd-source-img" src="./assets/gen/source.webp" alt="Uploaded source avatar">
+					</div>
+				</div>
+
+				<div class="b-card">
+					<div class="b-step">2 · Teased-Apart Character Parts</div>
+					<div class="b-title">Toggle which body parts animate</div>
+					<div class="parts-list" id="bd-parts-list"></div>
+				</div>
+
+				<div class="b-card">
+					<div class="b-step">3 · Artifacts Around Agent</div>
+					<div class="b-title">Held &amp; floating props</div>
+					<div class="artifact-col" id="bd-artifacts-list"></div>
+				</div>
+			</div>
+
+			<div class="face-stage-grid">
+				<div class="b-card">
+					<div class="b-step">4 · Choose Face Inside Visor</div>
+					<div class="b-title">Pick how the head aperture animates</div>
+					<div class="face-list" id="face-chooser"></div>
+				</div>
+
+				<div class="b-card live-preview-box">
+					<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+						<div>
+							<div class="b-step">5 · Live Assembled Preview</div>
+							<div class="b-title" id="bd-live-title">Gen · Original Artwork face</div>
+						</div>
+						<button id="bd-inspect-btn" class="qbtn" type="button">Inspect Layers</button>
+					</div>
+					<div class="hero-row">
+						<div class="hero-avatar-wrap">
+							<agent-avatar id="hero-bd" kind="puppet" style-preset="live" size="230" theme="light"></agent-avatar>
+						</div>
+						<div class="stage-card" id="bd-bubble" data-message-branding="studio">
+							<div class="bubble">Switch face modes on the left, toggle individual character parts above, or click <b>Nudge</b> to test how Gen acts beside a message.</div>
+							<div class="bubble-meta" id="bd-status-meta">Face: Original Artwork · All parts active</div>
+						</div>
+					</div>
+					<div class="quick-strip">
+						<div class="quick-btns" id="bd-quick-btns"></div>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section id="view-stage" class="view-panel hidden">
+			<div class="chat-stage-wrap">
+				<div class="hero-row" style="max-width:660px">
+					<div class="hero-avatar-wrap">
+						<agent-avatar id="hero" kind="puppet" style-preset="live" size="240" theme="light"></agent-avatar>
+					</div>
+					<div class="stage-card" id="message-bubble" data-message-branding="studio">
+						<div class="bubble">I checked 42 pipeline specs and caught 3 schema drifts before tomorrow's deploy. Click Nudge to watch the hand knock on this bubble.</div>
+						<div class="bubble-meta" id="status-meta">Gen · articulated 5-layer rig (@agent-avatar/web)</div>
+					</div>
+				</div>
+				<div class="sizes">
+					<div class="sz"><agent-avatar id="sz-80" kind="puppet" size="80" theme="light"></agent-avatar><span>80px</span></div>
+					<div class="sz"><agent-avatar id="sz-64" kind="puppet" size="64" theme="light"></agent-avatar><span>64px</span></div>
+					<div class="sz"><agent-avatar id="sz-40" kind="puppet" size="40" theme="light"></agent-avatar><span>40px</span></div>
+				</div>
+				<div class="composer">
+					<input id="composer-input" type="text" placeholder="Type here to trigger reading + attention choreography...">
+				</div>
+			</div>
+		</section>
 	</main>
 
 	<aside class="panel right">

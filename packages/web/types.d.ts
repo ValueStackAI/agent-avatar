@@ -59,12 +59,24 @@ export type AvatarPuppetPart = {
 	offset?: { x: number; y: number };
 };
 
+export type AvatarPuppetFaceMode = 'original' | 'liquid' | 'glass' | 'eyes' | 'hud';
+
+export type AvatarPuppetEnabledParts = {
+	body?: boolean;
+	face?: boolean;
+	rightArm?: boolean;
+	leftArm?: boolean;
+	holo?: boolean;
+};
+
 export type AvatarPuppetSpec = {
 	baseWidth?: number;
 	baseHeight?: number;
 	groundPivot?: { x: number; y: number };
 	accent?: string;
 	visor?: { cx: number; cy: number; rx: number; ry: number };
+	faceMode?: AvatarPuppetFaceMode;
+	enabledParts?: AvatarPuppetEnabledParts;
 	parts: {
 		body: AvatarPuppetPart;
 		rightArm?: AvatarPuppetPart;

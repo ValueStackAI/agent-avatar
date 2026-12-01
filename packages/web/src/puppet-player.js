@@ -1,3 +1,5 @@
+import { createEntity } from './entity-player.js';
+
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 
@@ -213,6 +215,14 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 	let explicitGaze = null;
 	let anchors = {};
 	let inspectLayers = false;
+	let faceMode = puppet.faceMode || 'original';
+	let enabledParts = {
+		body: puppet.enabledParts?.body !== false,
+		face: puppet.enabledParts?.face !== false,
+		rightArm: puppet.enabledParts?.rightArm !== false,
+		leftArm: puppet.enabledParts?.leftArm !== false,
+		holo: puppet.enabledParts?.holo !== false,
+	};
 	let explodeCur = 0;
 	let stagePad = { top: 0, right: 0, bottom: 0, left: 0 };
 	let stateEnteredAt = performance.now() * 0.001;
@@ -251,6 +261,62 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 	visorCanvas.width = 256;
 	visorCanvas.height = 256;
 	const vCtx = visorCanvas.getContext('2d');
+
+	let faceCoreHost = null;
+	let faceCoreEntity = null;
+	let faceCoreKind = null;
+
+	const disposeFaceCore = () => {
+		if (faceCoreEntity) {
+			faceCoreEntity.destroy();
+			faceCoreEntity = null;
+		}
+		if (faceCoreHost) {
+			faceCoreHost.remove();
+			faceCoreHost = null;
+		}
+		faceCoreKind = null;
+	};
+
+	const ensureFaceCore = (kind) => {
+		if (kind !== 'liquid' && kind !== 'glass') {
+			disposeFaceCore();
+			return null;
+		}
+		if (faceCoreEntity && faceCoreKind === kind) return faceCoreEntity;
+		disposeFaceCore();
+		if (typeof document === 'undefined') return null;
+		faceCoreHost = document.createElement('div');
+		faceCoreHost.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:160px;height:160px;pointer-events:none;opacity:0;';
+		document.body.appendChild(faceCoreHost);
+		faceCoreEntity = createEntity(
+			faceCoreHost,
+			{
+				name: kind,
+				kind,
+				eyes: false,
+				eyeStyle: 'pill',
+				eyeTint: 'mono',
+				faceFill: 'open',
+				onDark: true,
+				skin: 'live',
+				fps: 0,
+				manner: { weight: 0.5, idle: 'none', gaze: 'steady' },
+				seed: 101,
+			},
+			{
+				activity,
+				mood,
+				framing: 'thumb',
+				reducedMotion,
+			},
+		);
+		faceCoreKind = kind;
+		return faceCoreEntity;
+	};
+	if (faceMode === 'liquid' || faceMode === 'glass') {
+		ensureFaceCore(faceMode);
+	}
 
 	const imgs = {};
 	const partKeys = ['body', 'rightArm', 'leftArm', 'holo'];
@@ -326,101 +392,6 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		window.addEventListener('pointermove', onPointerMove, { passive: true });
 	}
 
-	const drawDatabaseCore = (c, opts = {}) => {
-		const {
-			t = 0,
-			scale = 1.12,
-			tierGap = 25,
-			bob = 0,
-			stagger = 0,
-			orbitSpeed = 1.1,
-			alpha = 1,
-			wireframe = false,
-			hueMode = 'cyan',
-			pulseTier = -1,
-			scanLine = false,
-			brokenOrbit = false,
-		} = opts;
-
-		const colA = hueMode === 'amber' ? '#f59e0b' : hueMode === 'crimson' ? '#f43f5e' : hueMode === 'emerald' ? '#10b981' : accentHex;
-		const colB = hueMode === 'amber' ? '#fde68a' : hueMode === 'crimson' ? '#fda4af' : hueMode === 'emerald' ? '#6ee7b7' : brightHex;
-		const colC = hueMode === 'amber' ? '#fb923c' : hueMode === 'crimson' ? '#fb7185' : hueMode === 'emerald' ? '#34d399' : '#2dd4bf';
-
-		c.save();
-		c.scale(scale, scale);
-		c.globalAlpha = clamp(alpha, 0, 1);
-		c.shadowColor = colA;
-		c.shadowBlur = wireframe ? 8 : 22;
-
-		const rx = 42;
-		const dh = 13.5;
-		for (let i = 2; i >= 0; i--) {
-			const yy = -tierGap + i * tierGap + bob;
-			const ox = stagger ? Math.sin(t * 4.5 + i * 2.1) * stagger * (i === 1 ? -1 : 1) : 0;
-			const isLit = pulseTier === i;
-			if (wireframe) {
-				c.strokeStyle = colB;
-				c.lineWidth = 3.2;
-				c.beginPath();
-				c.ellipse(ox, yy, rx, dh, 0, 0, Math.PI * 2);
-				c.stroke();
-				c.beginPath();
-				c.ellipse(ox, yy + 10, rx, dh, 0, 0.15, Math.PI - 0.15);
-				c.stroke();
-			} else {
-				const grad = c.createLinearGradient(ox - rx, yy, ox + rx, yy);
-				grad.addColorStop(0, colA);
-				grad.addColorStop(0.5, isLit ? '#ffffff' : colB);
-				grad.addColorStop(1, colC);
-				c.fillStyle = grad;
-				c.beginPath();
-				c.ellipse(ox, yy + 12, rx, dh, 0, 0, Math.PI);
-				c.lineTo(ox - rx, yy);
-				c.ellipse(ox, yy, rx, dh, 0, Math.PI, 0, true);
-				c.closePath();
-				c.fill();
-				c.fillStyle = i === 0 || isLit ? '#e0f7ff' : colB;
-				c.beginPath();
-				c.ellipse(ox, yy, rx, dh, 0, 0, Math.PI * 2);
-				c.fill();
-			}
-		}
-
-		if (scanLine) {
-			const sy = -36 + ((t * 1.4) % 1) * 86;
-			c.strokeStyle = '#ffffff';
-			c.lineWidth = 3.5;
-			c.beginPath();
-			c.moveTo(-54, sy);
-			c.lineTo(54, sy);
-			c.stroke();
-		}
-
-		c.save();
-		c.rotate(-0.24);
-		c.strokeStyle = colB;
-		c.lineWidth = wireframe ? 3.5 : 6;
-		c.lineCap = 'round';
-		if (brokenOrbit) {
-			c.setLineDash([18, 16]);
-		}
-		c.beginPath();
-		c.ellipse(0, 6, 80, 32, 0, 0.16, Math.PI * 1.74);
-		c.stroke();
-		c.setLineDash([]);
-
-		const nodeCount = wireframe ? 2 : 3;
-		for (let k = 0; k < nodeCount; k++) {
-			const a = t * orbitSpeed + k * 2.1;
-			c.fillStyle = k === 0 && !wireframe ? '#ffffff' : colB;
-			c.beginPath();
-			c.arc(Math.cos(a) * 80, 6 + Math.sin(a) * 32, wireframe ? 5 : k === 0 ? 8.5 : 6, 0, Math.PI * 2);
-			c.fill();
-		}
-		c.restore();
-		c.restore();
-	};
-
 	const drawVisorOled = (t, knockActive, knockP, activeOneShot) => {
 		if (!vCtx || !visorCfg) return;
 		const c = vCtx;
@@ -429,206 +400,304 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		const cx = 128;
 		const cy = 128;
 
+		if (!enabledParts.face || faceMode === 'original') {
+			c.clearRect(0, 0, w, h);
+			if (imgs.body) {
+				const bw = imgs.body.naturalWidth || imgs.body.width || baseW;
+				const bh = imgs.body.naturalHeight || imgs.body.height || baseH;
+				const sx0 = (visorCfg.cx / baseW) * bw;
+				const sy0 = (visorCfg.cy / baseH) * bh;
+				const srx = (visorCfg.rx / baseW) * bw;
+				const sry = (visorCfg.ry / baseH) * bh;
+				const px = enabledParts.face ? pointer[0] * 10 : 0;
+				const py = enabledParts.face ? pointer[1] * 8 : 0;
+				const z = enabledParts.face
+					? activity === 'working'
+						? 1.06 + Math.sin(t * 4.5) * 0.03
+						: activity === 'thinking'
+							? 1.03 + Math.sin(t * 2.2) * 0.02
+							: 1.04
+					: 1.0;
+				c.save();
+				c.fillStyle = '#040a0e';
+				c.fillRect(0, 0, w, h);
+				c.translate(cx + px, cy + py);
+				c.scale(z, z);
+				c.drawImage(
+					imgs.body,
+					sx0 - srx,
+					sy0 - sry,
+					srx * 2,
+					sry * 2,
+					-cx,
+					-cy,
+					w,
+					h,
+				);
+				c.restore();
+			}
+			if (!enabledParts.face) return;
+
+			if (activity === 'sleeping') {
+				c.fillStyle = 'rgba(3, 8, 12, 0.62)';
+				c.fillRect(0, 0, w, h);
+			} else if (activity === 'working' || activity === 'reading') {
+				const sy = ((t * 1.15) % 1) * h;
+				const sg = c.createLinearGradient(0, sy - 22, 0, sy + 22);
+				sg.addColorStop(0, 'rgba(34,211,238,0)');
+				sg.addColorStop(0.5, 'rgba(165,243,252,0.34)');
+				sg.addColorStop(1, 'rgba(34,211,238,0)');
+				c.fillStyle = sg;
+				c.fillRect(0, sy - 22, w, 44);
+			} else if (activity === 'thinking') {
+				c.save();
+				c.translate(cx, cy);
+				c.strokeStyle = rgbaStr(accentRgb, 0.55);
+				c.lineWidth = 6;
+				c.lineCap = 'round';
+				c.beginPath();
+				c.arc(0, 0, 96, t * 2.0, t * 2.0 + 1.9);
+				c.stroke();
+				c.restore();
+			} else if (activity === 'searching') {
+				c.save();
+				c.translate(cx, cy);
+				const sweep = t * 3.2;
+				c.fillStyle = rgbaStr(accentRgb, 0.24);
+				c.beginPath();
+				c.moveTo(0, 0);
+				c.arc(0, 0, 118, sweep - 0.65, sweep);
+				c.closePath();
+				c.fill();
+				c.restore();
+			} else if (activity === 'done') {
+				c.save();
+				c.translate(cx, cy);
+				c.fillStyle = 'rgba(16, 185, 129, 0.22)';
+				c.fillRect(-cx, -cy, w, h);
+				c.strokeStyle = '#6ee7b7';
+				c.lineWidth = 10;
+				c.lineCap = 'round';
+				c.beginPath();
+				c.arc(0, 0, 96, 0, Math.PI * 2);
+				c.stroke();
+				c.restore();
+			} else if (activeOneShot === 'confused' || mood === 'confused') {
+				c.fillStyle = 'rgba(245, 158, 11, 0.18)';
+				c.fillRect(0, 0, w, h);
+			} else if (activity === 'error') {
+				c.fillStyle = 'rgba(244, 63, 94, 0.26)';
+				c.fillRect(0, 0, w, h);
+			}
+			if (knockActive) {
+				const ping = (knockP * 2.2) % 1;
+				c.strokeStyle = rgbaStr(accentRgb, (1 - ping) * 0.85);
+				c.lineWidth = 6;
+				c.beginPath();
+				c.arc(cx, cy, 24 + ping * 86, 0, Math.PI * 2);
+				c.stroke();
+			}
+			return;
+		}
+
+		if (faceMode === 'liquid' || faceMode === 'glass') {
+			const core = ensureFaceCore(faceMode);
+			const bg = c.createRadialGradient(cx - 18, cy - 20, 10, cx, cy, 128);
+			bg.addColorStop(0, '#0a161e');
+			bg.addColorStop(1, '#020508');
+			c.fillStyle = bg;
+			c.fillRect(0, 0, w, h);
+			const coreCanvas = faceCoreHost?.querySelector('canvas');
+			if (core && coreCanvas && coreCanvas.width > 0 && coreCanvas.height > 0) {
+				c.drawImage(coreCanvas, 0, 0, coreCanvas.width, coreCanvas.height, -10, -10, w + 20, h + 20);
+			}
+			return;
+		}
+
 		const bg = c.createRadialGradient(cx - 20, cy - 22, 14, cx, cy, 128);
-		bg.addColorStop(0, '#102730');
-		bg.addColorStop(0.66, '#061117');
+		bg.addColorStop(0, '#0f232c');
+		bg.addColorStop(0.68, '#061016');
 		bg.addColorStop(1, '#020508');
 		c.fillStyle = bg;
 		c.fillRect(0, 0, w, h);
 
-		c.strokeStyle = rgbaStr(accentRgb, 0.08);
-		c.lineWidth = 1;
-		for (let y = 16; y < h; y += 16) {
-			c.beginPath();
-			c.moveTo(0, y);
-			c.lineTo(w, y);
-			c.stroke();
-		}
+		const gx = pointer[0] * 16;
+		const gy = pointer[1] * 12;
 
-		const gx = pointer[0] * 14;
-		const gy = pointer[1] * 11;
-
-		if (knockActive) {
+		if (faceMode === 'eyes') {
 			c.save();
-			c.translate(cx + 10, cy);
-			drawDatabaseCore(c, { t, scale: 1.15, bob: Math.sin(t * 8) * 3, orbitSpeed: 3.2 });
-			const ping = (knockP * 2.2) % 1;
-			c.strokeStyle = rgbaStr(accentRgb, (1 - ping) * 0.9);
-			c.lineWidth = 5;
-			c.beginPath();
-			c.arc(0, 0, 26 + ping * 72, 0, Math.PI * 2);
-			c.stroke();
+			c.translate(cx + gx, cy + gy);
+			c.shadowColor = accentHex;
+			c.shadowBlur = 20;
+			c.fillStyle = brightHex;
+			c.strokeStyle = brightHex;
+			c.lineCap = 'round';
+
+			if (activity === 'sleeping') {
+				c.lineWidth = 10;
+				c.globalAlpha = 0.58;
+				c.beginPath();
+				c.moveTo(-58, 8);
+				c.quadraticCurveTo(-36, 20, -14, 8);
+				c.moveTo(14, 8);
+				c.quadraticCurveTo(36, 20, 58, 8);
+				c.stroke();
+			} else if (activity === 'done' || activeOneShot === 'happy' || mood === 'happy') {
+				c.strokeStyle = activity === 'done' ? '#6ee7b7' : brightHex;
+				c.shadowColor = activity === 'done' ? '#10b981' : accentHex;
+				c.lineWidth = 12;
+				c.beginPath();
+				c.moveTo(-58, 6);
+				c.quadraticCurveTo(-36, -20, -14, 6);
+				c.moveTo(14, 6);
+				c.quadraticCurveTo(36, -20, 58, 6);
+				c.stroke();
+			} else if (activeOneShot === 'confused' || mood === 'confused') {
+				c.beginPath();
+				c.roundRect(-56, -26, 36, 46, 18);
+				c.roundRect(20, -10, 36, 22, 11);
+				c.fill();
+			} else if (activity === 'error') {
+				c.strokeStyle = '#fb7185';
+				c.shadowColor = '#f43f5e';
+				c.lineWidth = 11;
+				c.beginPath();
+				c.moveTo(-52, -16);
+				c.lineTo(-22, 14);
+				c.moveTo(-22, -16);
+				c.lineTo(-52, 14);
+				c.moveTo(22, -16);
+				c.lineTo(52, 14);
+				c.moveTo(52, -16);
+				c.lineTo(22, 14);
+				c.stroke();
+			} else if (knockActive && knockP > 0.18 && knockP < 0.78) {
+				c.beginPath();
+				c.roundRect(-56, -24, 34, 42, 17);
+				c.fill();
+				c.lineWidth = 11;
+				c.beginPath();
+				c.moveTo(18, 2);
+				c.quadraticCurveTo(38, -14, 58, 2);
+				c.stroke();
+			} else {
+				const open = Math.max(0.1, 1 - blinkVal);
+				const hEye = (activity === 'working' ? 30 : activity === 'thinking' ? 28 : 42) * open;
+				const yOff = activity === 'thinking' ? 10 : -2;
+				c.beginPath();
+				c.roundRect(-56, yOff - hEye * 0.5, 34, hEye, 17);
+				c.roundRect(22, yOff - hEye * 0.5, 34, hEye, 17);
+				c.fill();
+				if (activity === 'working') {
+					c.fillStyle = '#061016';
+					c.fillRect(-60, yOff - hEye * 0.5 - 4, 120, 10);
+				}
+			}
 			c.restore();
 			return;
 		}
 
-		if (activeOneShot === 'confused' || mood === 'confused') {
-			c.save();
-			c.translate(cx + gx * 0.3, cy + gy * 0.3);
-			drawDatabaseCore(c, {
-				t,
-				scale: 1.02,
-				tierGap: 27,
-				stagger: 9,
-				orbitSpeed: 0.45,
-				hueMode: 'amber',
-				brokenOrbit: true,
-			});
-			c.font = '800 44px Inter, system-ui, sans-serif';
-			c.fillStyle = '#fde68a';
-			c.shadowColor = '#f59e0b';
-			c.shadowBlur = 16;
-			c.textAlign = 'center';
-			c.textBaseline = 'middle';
-			c.fillText('?', 56, -48 + Math.sin(t * 4) * 5);
-			c.restore();
-		} else if (activeOneShot === 'happy' || mood === 'happy') {
-			c.save();
-			c.translate(cx + gx * 0.2, cy + gy * 0.2);
-			drawDatabaseCore(c, {
-				t,
-				scale: 1.18 + Math.sin(t * 9) * 0.05,
-				bob: -4 + Math.sin(t * 7) * 5,
-				orbitSpeed: 3.0,
-				hueMode: 'emerald',
-			});
-			c.strokeStyle = 'rgba(110, 231, 183, 0.55)';
+		c.save();
+		c.translate(cx + gx * 0.45, cy + gy * 0.45);
+		c.shadowColor = activity === 'done' ? '#10b981' : activity === 'error' ? '#f43f5e' : accentHex;
+		c.shadowBlur = 16;
+
+		if (activity === 'sleeping') {
+			c.strokeStyle = rgbaStr(accentRgb, 0.32);
 			c.lineWidth = 4;
 			c.beginPath();
-			c.arc(0, 0, 82 + Math.sin(t * 6) * 5, 0, Math.PI * 2);
+			c.arc(0, 0, 56 + Math.sin(t * 1.1) * 4, 0, Math.PI * 2);
 			c.stroke();
-			c.restore();
-		} else if (activeOneShot === 'surprise' || mood === 'surprised') {
-			c.save();
-			c.translate(cx, cy);
-			drawDatabaseCore(c, { t, scale: 1.24, tierGap: 30, orbitSpeed: 4.2 });
-			c.strokeStyle = '#ffffff';
-			c.lineWidth = 4;
-			c.beginPath();
-			c.arc(0, 0, 86, 0, Math.PI * 2);
-			c.stroke();
-			c.restore();
-		} else if (activity === 'working') {
-			c.save();
-			c.translate(cx + 4 + gx * 0.25, cy + gy * 0.25);
-			const activeTier = Math.floor(t * 4.5) % 3;
-			drawDatabaseCore(c, {
-				t,
-				scale: 1.18,
-				bob: Math.sin(t * 4.4) * 4,
-				orbitSpeed: 2.9,
-				pulseTier: activeTier,
-			});
-			c.restore();
-		} else if (activity === 'thinking') {
-			c.save();
-			c.translate(cx - 8 + gx * 0.2, cy + 6 + gy * 0.2);
-			const activeTier = Math.floor(t * 2.2) % 3;
-			c.strokeStyle = rgbaStr(accentRgb, 0.42);
+		} else if (activity === 'done') {
+			c.strokeStyle = 'rgba(52, 211, 153, 0.45)';
 			c.lineWidth = 5;
+			c.beginPath();
+			c.arc(0, 0, 74, 0, Math.PI * 2);
+			c.stroke();
+			c.strokeStyle = '#6ee7b7';
+			c.lineWidth = 14;
 			c.lineCap = 'round';
+			c.lineJoin = 'round';
 			c.beginPath();
-			c.arc(0, 0, 84, t * 1.8, t * 1.8 + 2.2);
+			c.moveTo(-34, 4);
+			c.lineTo(-8, 28);
+			c.lineTo(38, -24);
 			c.stroke();
-			c.strokeStyle = rgbaStr(accentRgb, 0.28);
-			c.beginPath();
-			c.arc(0, 0, 94, -t * 1.4, -t * 1.4 + 2.6);
-			c.stroke();
-			drawDatabaseCore(c, {
-				t,
-				scale: 1.0,
-				tierGap: 30,
-				bob: Math.sin(t * 2.2) * 3,
-				orbitSpeed: 1.6,
-				pulseTier: activeTier,
-			});
-			c.restore();
 		} else if (activity === 'searching') {
-			c.save();
-			c.translate(cx + gx * 0.25, cy + gy * 0.25);
-			drawDatabaseCore(c, { t, scale: 0.84, alpha: 0.45, orbitSpeed: 0.8 });
-			c.shadowColor = accentHex;
-			c.shadowBlur = 18;
-			c.strokeStyle = rgbaStr(accentRgb, 0.36);
-			c.lineWidth = 3.5;
+			c.strokeStyle = rgbaStr(accentRgb, 0.32);
+			c.lineWidth = 3;
 			c.beginPath();
-			c.arc(0, 0, 82, 0, Math.PI * 2);
+			c.arc(0, 0, 76, 0, Math.PI * 2);
+			c.arc(0, 0, 42, 0, Math.PI * 2);
 			c.stroke();
 			const sweep = t * 3.4;
 			c.fillStyle = rgbaStr(accentRgb, 0.28);
 			c.beginPath();
 			c.moveTo(0, 0);
-			c.arc(0, 0, 82, sweep - 0.72, sweep);
+			c.arc(0, 0, 76, sweep - 0.72, sweep);
 			c.closePath();
 			c.fill();
 			c.strokeStyle = brightHex;
-			c.lineWidth = 5;
+			c.lineWidth = 4.5;
 			c.beginPath();
 			c.moveTo(0, 0);
-			c.lineTo(Math.cos(sweep) * 82, Math.sin(sweep) * 82);
+			c.lineTo(Math.cos(sweep) * 76, Math.sin(sweep) * 76);
 			c.stroke();
-			c.restore();
-		} else if (activity === 'done') {
-			c.save();
-			c.translate(cx, cy);
-			const dtS = clamp((t - stateEnteredAt) / 0.45, 0, 1);
-			const pop = 1 + Math.sin(dtS * Math.PI) * 0.12;
-			c.scale(pop, pop);
-			drawDatabaseCore(c, { t, scale: 0.92, alpha: 0.28, hueMode: 'emerald', orbitSpeed: 1.2 });
-			c.shadowColor = '#34d399';
-			c.shadowBlur = 26;
-			c.strokeStyle = 'rgba(52, 211, 153, 0.55)';
-			c.lineWidth = 6.5;
+		} else if (activity === 'error') {
+			c.strokeStyle = '#fb7185';
+			c.lineWidth = 7;
+			c.setLineDash([22, 14]);
+			c.beginPath();
+			c.arc(0, 0, 68, t, t + Math.PI * 2);
+			c.stroke();
+			c.setLineDash([]);
+			c.lineWidth = 11;
+			c.lineCap = 'round';
+			c.beginPath();
+			c.moveTo(-26, -26);
+			c.lineTo(26, 26);
+			c.moveTo(26, -26);
+			c.lineTo(-26, 26);
+			c.stroke();
+		} else if (activeOneShot === 'confused' || mood === 'confused') {
+			c.strokeStyle = '#fbbf24';
+			c.lineWidth = 5;
+			c.setLineDash([16, 12]);
+			c.beginPath();
+			c.arc(0, 0, 68, -t * 1.4, -t * 1.4 + Math.PI * 2);
+			c.stroke();
+			c.setLineDash([]);
+			c.font = '700 68px Inter, system-ui, sans-serif';
+			c.fillStyle = '#fde68a';
+			c.textAlign = 'center';
+			c.textBaseline = 'middle';
+			c.fillText('?', 0, 4);
+		} else {
+			c.strokeStyle = rgbaStr(accentRgb, 0.35);
+			c.lineWidth = 3.5;
 			c.beginPath();
 			c.arc(0, 0, 78, 0, Math.PI * 2);
 			c.stroke();
-			c.strokeStyle = '#6ee7b7';
-			c.lineWidth = 16;
+			c.strokeStyle = brightHex;
+			c.lineWidth = 6;
 			c.lineCap = 'round';
-			c.lineJoin = 'round';
+			const speed = activity === 'working' ? 3.2 : activity === 'thinking' ? 2.1 : 0.9;
 			c.beginPath();
-			c.moveTo(-36, 4);
-			c.lineTo(-10, 30);
-			c.lineTo(42, -26);
+			c.arc(0, 0, 78, t * speed, t * speed + (activity === 'working' ? 2.4 : 1.5));
 			c.stroke();
-			c.restore();
-		} else if (activity === 'error') {
-			c.save();
-			c.translate(cx, cy);
-			drawDatabaseCore(c, { t, scale: 1.04, stagger: 7, hueMode: 'crimson', orbitSpeed: 0.4, brokenOrbit: true });
-			c.restore();
-		} else if (activity === 'sleeping') {
-			c.save();
-			c.translate(cx, cy + 8 + Math.sin(t * 1.1) * 3);
-			drawDatabaseCore(c, { t, scale: 1.0, alpha: 0.42, wireframe: true, orbitSpeed: 0.22 });
-			c.restore();
-		} else if (pulseEnergy > 0.18) {
-			c.save();
-			c.translate(cx + gx * 0.25, cy + gy * 0.25);
-			drawDatabaseCore(c, { t, scale: 0.96, alpha: 0.38, orbitSpeed: 1.8 });
-			c.shadowColor = accentHex;
-			c.shadowBlur = 20;
-			for (let i = 0; i < 9; i++) {
-				const dist = Math.abs(i - 4) / 4;
-				const amp = (1 - dist * 0.48) * (16 + 44 * pulseEnergy * (0.5 + 0.5 * Math.sin(t * 12 + i * 1.35)));
-				c.fillStyle = i % 2 === 0 ? brightHex : '#2dd4bf';
+
+			const bars = 5;
+			for (let i = 0; i < bars; i++) {
+				const d = Math.abs(i - 2) / 2;
+				const ampBase = activity === 'working' ? 42 : activity === 'thinking' ? 24 : 16 + pulseEnergy * 34;
+				const amp = (1 - d * 0.38) * (12 + ampBase * (0.5 + 0.5 * Math.sin(t * (activity === 'working' ? 9 : 4.2) + i * 1.3)));
+				c.fillStyle = i === 2 ? '#ffffff' : brightHex;
 				c.beginPath();
-				c.roundRect((i - 4) * 16 - 4.5, -amp * 0.5, 9, amp, 4.5);
+				c.roundRect((i - 2) * 20 - 5, -amp * 0.5, 10, amp, 5);
 				c.fill();
 			}
-			c.restore();
-		} else {
-			c.save();
-			c.translate(cx + gx * 0.65, cy + gy * 0.65);
-			drawDatabaseCore(c, {
-				t,
-				scale: 1.12,
-				bob: Math.sin(t * 1.9) * 3,
-				orbitSpeed: activity === 'reading' ? 1.8 : 0.85,
-				scanLine: activity === 'reading',
-			});
-			c.restore();
 		}
+		c.restore();
 	};
 
 	const rig = {
@@ -920,6 +989,28 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			tgt.holoScale = 0.52;
 			tgt.holoY = -48;
 			tgt.beamAlpha = 0.0;
+		}
+
+		if (!enabledParts.body) {
+			tgt.torsoRot = 0;
+			tgt.torsoX = 0;
+			tgt.torsoY = 0;
+			tgt.squash = 0;
+		}
+		if (!enabledParts.rightArm) {
+			tgt.rArmRot = 0;
+			tgt.rArmX = 0;
+			tgt.rArmY = 0;
+		}
+		if (!enabledParts.leftArm) {
+			tgt.lArmRot = 0;
+			tgt.lArmX = 0;
+			tgt.lArmY = 0;
+		}
+		if (!enabledParts.holo) {
+			tgt.holoAlpha = 0;
+			tgt.holoScale = 0.2;
+			tgt.beamAlpha = 0;
 		}
 
 		const smoothK = reducedMotion ? 0.45 : knockActive ? 0.34 : 0.14;
@@ -1244,6 +1335,13 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		set: (patch = {}) => {
 			if (patch.clearOneShots) oneShot = null;
 			if (patch.inspectLayers !== undefined) inspectLayers = !!patch.inspectLayers;
+			if (patch.faceMode !== undefined && patch.faceMode !== faceMode) {
+				faceMode = patch.faceMode;
+				ensureFaceCore(faceMode);
+			}
+			if (patch.enabledParts && typeof patch.enabledParts === 'object') {
+				enabledParts = { ...enabledParts, ...patch.enabledParts };
+			}
 			if (patch.activity) {
 				if (patch.activity === 'nudge') {
 					knockStart = performance.now() * 0.001;
@@ -1257,15 +1355,23 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			if (patch.gaze !== undefined) {
 				explicitGaze = Array.isArray(patch.gaze) && patch.gaze.length === 2 ? patch.gaze : null;
 			}
+			faceCoreEntity?.set({
+				activity: patch.activity || activity,
+				mood,
+				gaze: explicitGaze,
+				clearOneShots: patch.clearOneShots,
+			});
 			if (reducedMotion) renderFrame(performance.now() * 0.001);
 		},
 		play: (name) => {
 			oneShot = name;
 			oneShotStart = performance.now() * 0.001;
+			faceCoreEntity?.play(name);
 			if (reducedMotion) renderFrame(performance.now() * 0.001);
 		},
 		pulse: (kind) => {
 			pulseEnergy = Math.min(1, pulseEnergy + (kind === 'sentence' ? 0.9 : 0.5));
+			faceCoreEntity?.pulse(kind);
 		},
 		setAnchors: (nextAnchors = {}) => {
 			anchors = nextAnchors || {};
@@ -1290,12 +1396,14 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		},
 		setReducedMotion: (next) => {
 			reducedMotion = !!next;
+			faceCoreEntity?.setReducedMotion(reducedMotion);
 			ensureRunning();
 		},
 		destroy: () => {
 			destroyed = true;
 			if (rafId) cancelAnimationFrame(rafId);
 			if (typeof window !== 'undefined') window.removeEventListener('pointermove', onPointerMove);
+			disposeFaceCore();
 			bubbleDent.cleanup();
 			stage.remove();
 		},

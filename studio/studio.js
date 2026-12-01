@@ -8,14 +8,29 @@ import {
 
 registerAvatarElement();
 
+const heroBd = document.getElementById('hero-bd');
 const hero = document.getElementById('hero');
 const mirrors = ['sz-80', 'sz-64', 'sz-40'].map((id) => document.getElementById(id));
-const allAvatars = [hero, ...mirrors];
-const statusMeta = document.getElementById('status-meta');
-const eventLog = document.getElementById('event-log');
-const descriptorJson = document.getElementById('descriptor-json');
+const allAvatars = [heroBd, hero, ...mirrors];
+const bdBubble = document.getElementById('bd-bubble');
 const bubble = document.getElementById('message-bubble');
 const composer = document.getElementById('composer-input');
+const statusMeta = document.getElementById('status-meta');
+const bdStatusMeta = document.getElementById('bd-status-meta');
+const bdLiveTitle = document.getElementById('bd-live-title');
+const bdSourceTitle = document.getElementById('bd-source-title');
+const bdSourceImg = document.getElementById('bd-source-img');
+const bdPartsList = document.getElementById('bd-parts-list');
+const bdArtifactsList = document.getElementById('bd-artifacts-list');
+const faceChooser = document.getElementById('face-chooser');
+const bdQuickBtns = document.getElementById('bd-quick-btns');
+const bdInspectBtn = document.getElementById('bd-inspect-btn');
+const tabBreakdown = document.getElementById('tab-breakdown');
+const tabStage = document.getElementById('tab-stage');
+const viewBreakdown = document.getElementById('view-breakdown');
+const viewStage = document.getElementById('view-stage');
+const eventLog = document.getElementById('event-log');
+const descriptorJson = document.getElementById('descriptor-json');
 const customGrid = document.getElementById('custom-grid');
 const customDetails = document.getElementById('custom-details');
 const avatarGrid = document.getElementById('avatar-grid');
@@ -31,6 +46,7 @@ const imageFileInput = document.getElementById('image-file');
 const themeLightBtn = document.getElementById('theme-light');
 const themeDarkBtn = document.getElementById('theme-dark');
 
+heroBd.setAnchors({ message: bdBubble, composer });
 hero.setAnchors({ message: bubble, composer });
 
 const BEHAVIOURS = [
@@ -49,14 +65,70 @@ const BEHAVIOURS = [
 	{ id: 'confused', label: 'Confused', kind: 'affect' },
 ];
 
+const QUICK_BEHAVIOURS = ['idle', 'thinking', 'searching', 'tools', 'done', 'confused', 'dormant', 'nudge'];
+
+const FACE_MODES = [
+	{
+		id: 'original',
+		name: 'Original Artwork',
+		tag: 'Faithful',
+		desc: 'Preserves Gen’s real 3D visor art with parallax, scan sheen, sleep dim & done glow.',
+	},
+	{
+		id: 'liquid',
+		name: 'Liquid Core',
+		tag: 'Living Orb',
+		desc: 'Mounts the procedural Liquid living orb directly inside Gen’s curved glass visor.',
+	},
+	{
+		id: 'glass',
+		name: 'Glass Ball Core',
+		tag: 'Living Orb',
+		desc: 'Mounts the procedural Glass Ball avatar live inside Gen’s visor bezel.',
+	},
+	{
+		id: 'eyes',
+		name: 'Astro Pill Eyes',
+		tag: 'Expressive',
+		desc: 'Sleek glowing pill eyes with smooth lid expressions, blink & cursor tracking.',
+	},
+	{
+		id: 'hud',
+		name: 'Minimal HUD',
+		tag: 'Clean',
+		desc: 'Hairline telemetry ring, voice bars & radar sweep — zero cartoon icons.',
+	},
+];
+
+const GEN_CHARACTER_PARTS = [
+	{ key: 'body', name: 'Torso & Legs', role: 'Breathing, lean, posture', thumb: './assets/gen/body.webp' },
+	{ key: 'face', name: 'Visor / Face', role: 'Animatable head aperture', thumb: './assets/gen/visor-aperture.webp' },
+	{ key: 'rightArm', name: 'Right Arm', role: 'Holds clipboard / tablet', thumb: './assets/gen/right-arm.webp' },
+	{ key: 'leftArm', name: 'Left Arm', role: 'Taps screen & knocks bubble', thumb: './assets/gen/left-arm.webp' },
+];
+
+const GEN_ARTIFACTS = [
+	{ key: 'holo', name: 'Floating Screen', role: 'Projects on Tools, off on Sleep', thumb: './assets/gen/holo.webp', toggleable: true },
+	{ key: 'rightArm', name: 'Tablet / Clipboard', role: 'Held in right hand, lifts on Think', thumb: './assets/gen/right-arm.webp', toggleable: false },
+];
+
 const customAvatars = [];
 const state = {
+	view: 'breakdown',
 	selectedType: 'custom',
 	selectedCustomId: 'gen',
 	proceduralKind: 'glass',
 	style: 'live',
-	activeBehaviour: 'tools',
+	activeBehaviour: 'idle',
 	inspectLayers: false,
+	faceMode: 'original',
+	enabledParts: {
+		body: true,
+		face: true,
+		rightArm: true,
+		leftArm: true,
+		holo: true,
+	},
 };
 let activeStream = null;
 let typingTimer = 0;
@@ -67,6 +139,126 @@ const setActiveBtn = (container, id) => {
 	for (const b of container.querySelectorAll('button')) {
 		b.classList.toggle('active', b.dataset.id === id);
 	}
+};
+
+const setView = (next) => {
+	state.view = next;
+	const isBd = next === 'breakdown';
+	tabBreakdown.classList.toggle('active', isBd);
+	tabStage.classList.toggle('active', !isBd);
+	viewBreakdown.classList.toggle('hidden', !isBd);
+	viewStage.classList.toggle('hidden', isBd);
+	requestAnimationFrame(() => {
+		for (const av of allAvatars) av.syncStage?.();
+	});
+};
+tabBreakdown.onclick = () => setView('breakdown');
+tabStage.onclick = () => setView('stage');
+
+const triggerBehaviour = (id) => {
+	const item = BEHAVIOURS.find((b) => b.id === id);
+	if (!item) return;
+	activeStream?.abort();
+	state.activeBehaviour = item.id;
+	setActiveBtn(behaviourGrid, item.id);
+	setActiveBtn(bdQuickBtns, item.id);
+	if (item.kind === 'affect') {
+		for (const av of allAvatars) av.triggerAffect(item.id);
+		statusMeta.textContent = `Affect overlay: ${item.label}`;
+	} else {
+		for (const av of allAvatars) av.setActivity(item.id);
+		statusMeta.textContent = `Activity: ${item.label}`;
+	}
+};
+
+const renderBreakdownPanel = () => {
+	const item = state.selectedType === 'custom' ? currentCustom() : null;
+	if (!item || item.kind !== 'puppet') return;
+
+	bdSourceTitle.textContent = `${item.name} (Original PNG)`;
+	bdSourceImg.src = item.sourceUrl || item.thumbUrl;
+
+	bdPartsList.innerHTML = '';
+	for (const p of GEN_CHARACTER_PARTS) {
+		const active = state.enabledParts[p.key] !== false;
+		const tile = document.createElement('div');
+		tile.className = `part-tile${active ? '' : ' off'}`;
+		tile.innerHTML = `
+			<img class="part-thumb" src="${p.thumb}" alt="${p.name}">
+			<div class="part-meta">
+				<div class="part-name">${p.name}</div>
+				<div class="part-role">${p.role}</div>
+			</div>
+			<span class="pill-toggle">${active ? 'ON' : 'OFF'}</span>
+		`;
+		tile.onclick = () => {
+			state.enabledParts = { ...state.enabledParts, [p.key]: !active };
+			applyPuppetLiveOptions();
+			renderBreakdownPanel();
+		};
+		bdPartsList.appendChild(tile);
+	}
+
+	bdArtifactsList.innerHTML = '';
+	for (const a of GEN_ARTIFACTS) {
+		const active = state.enabledParts[a.key] !== false;
+		const tile = document.createElement('div');
+		tile.className = `part-tile${active ? '' : ' off'}`;
+		tile.innerHTML = `
+			<img class="part-thumb" src="${a.thumb}" alt="${a.name}">
+			<div class="part-meta">
+				<div class="part-name">${a.name}</div>
+				<div class="part-role">${a.role}</div>
+			</div>
+			<span class="pill-toggle">${a.toggleable ? (active ? 'ON' : 'OFF') : 'HELD'}</span>
+		`;
+		if (a.toggleable) {
+			tile.onclick = () => {
+				state.enabledParts = { ...state.enabledParts, [a.key]: !active };
+				applyPuppetLiveOptions();
+				renderBreakdownPanel();
+			};
+		}
+		bdArtifactsList.appendChild(tile);
+	}
+
+	faceChooser.innerHTML = '';
+	for (const fm of FACE_MODES) {
+		const b = document.createElement('button');
+		b.type = 'button';
+		b.className = `face-opt${state.faceMode === fm.id ? ' active' : ''}`;
+		b.innerHTML = `
+			<div class="face-opt-name"><span>${fm.name}</span><span class="face-tag">${fm.tag}</span></div>
+			<div class="face-opt-desc">${fm.desc}</div>
+		`;
+		b.onclick = () => {
+			state.faceMode = fm.id;
+			applyPuppetLiveOptions();
+			renderBreakdownPanel();
+		};
+		faceChooser.appendChild(b);
+	}
+
+	const faceMeta = FACE_MODES.find((f) => f.id === state.faceMode);
+	const onCount = Object.values(state.enabledParts).filter(Boolean).length;
+	bdLiveTitle.textContent = `${item.name} · ${faceMeta?.name || state.faceMode} face`;
+	bdStatusMeta.textContent = `Face: ${faceMeta?.name || state.faceMode} · ${onCount}/5 animated parts enabled`;
+	bdInspectBtn.classList.toggle('active', state.inspectLayers);
+};
+
+const applyPuppetLiveOptions = () => {
+	const opts = {
+		faceMode: state.faceMode,
+		enabledParts: { ...state.enabledParts },
+		inspectLayers: state.inspectLayers,
+	};
+	for (const av of allAvatars) av.setPuppetOptions?.(opts);
+};
+
+bdInspectBtn.onclick = () => {
+	state.inspectLayers = !state.inspectLayers;
+	applyPuppetLiveOptions();
+	renderBreakdownPanel();
 };
 
 const renderCustomList = () => {
@@ -87,7 +279,7 @@ const renderCustomList = () => {
 		nameEl.textContent = item.name;
 		const tagEl = document.createElement('span');
 		tagEl.className = 'custom-tag';
-		tagEl.textContent = item.kind === 'puppet' ? '5-layer rig' : 'Single layer';
+		tagEl.textContent = item.kind === 'puppet' ? 'Decomposed' : 'Single layer';
 		nameWrap.appendChild(nameEl);
 		nameWrap.appendChild(tagEl);
 		b.appendChild(thumb);
@@ -95,6 +287,8 @@ const renderCustomList = () => {
 		b.onclick = () => {
 			state.selectedType = 'custom';
 			state.selectedCustomId = item.id;
+			if (item.kind === 'puppet') setView('breakdown');
+			else setView('stage');
 			renderAll();
 		};
 		customGrid.appendChild(b);
@@ -103,31 +297,13 @@ const renderCustomList = () => {
 
 const renderCustomDetails = () => {
 	const item = state.selectedType === 'custom' ? currentCustom() : null;
-	if (!item) {
+	if (!item || item.kind === 'puppet') {
 		customDetails.style.display = 'none';
 		customDetails.innerHTML = '';
 		return;
 	}
 	customDetails.style.display = 'flex';
 	customDetails.innerHTML = '';
-
-	if (item.kind === 'puppet') {
-		const btn = document.createElement('button');
-		btn.type = 'button';
-		btn.className = `btn${state.inspectLayers ? ' active' : ''}`;
-		btn.textContent = 'Inspect Layers & Joints';
-		btn.onclick = () => {
-			state.inspectLayers = !state.inspectLayers;
-			btn.classList.toggle('active', state.inspectLayers);
-			for (const av of allAvatars) av.setInspectLayers?.(state.inspectLayers);
-		};
-		const card = document.createElement('div');
-		card.className = 'report-card';
-		card.innerHTML = `<b>${item.name}</b> · Articulated puppet<br>Body shell · Visor OLED · Tablet arm · Pointer arm · Floating hologram`;
-		customDetails.appendChild(btn);
-		customDetails.appendChild(card);
-		return;
-	}
 
 	const row = document.createElement('div');
 	row.className = 'grid-2';
@@ -161,18 +337,30 @@ const renderCustomDetails = () => {
 
 const renderAll = () => {
 	const isCustom = state.selectedType === 'custom' && !!currentCustom();
+	const isPuppet = isCustom && currentCustom().kind === 'puppet';
 	styleSection.style.display = isCustom ? 'none' : 'block';
+	tabBreakdown.style.display = isPuppet ? 'inline-block' : 'none';
+	if (!isPuppet && state.view === 'breakdown') setView('stage');
+
 	setActiveBtn(customGrid, isCustom ? state.selectedCustomId : '');
 	setActiveBtn(avatarGrid, isCustom ? '' : state.proceduralKind);
 	setActiveBtn(styleGrid, state.style);
 	renderCustomDetails();
+	renderBreakdownPanel();
 
 	let desc;
 	if (isCustom) {
 		const item = currentCustom();
 		if (item.kind === 'puppet') {
-			desc = normalizeDescriptor({ kind: 'puppet', puppet: item.puppet });
-			statusMeta.textContent = `${item.name} · articulated 5-layer rig (@agent-avatar/web)`;
+			desc = normalizeDescriptor({
+				kind: 'puppet',
+				puppet: {
+					...item.puppet,
+					faceMode: state.faceMode,
+					enabledParts: { ...state.enabledParts },
+				},
+			});
+			statusMeta.textContent = `${item.name} · decomposed puppet (${state.faceMode} face)`;
 		} else {
 			const rig = item.detectedRig
 				? item.useSmartRig
@@ -195,9 +383,14 @@ const renderAll = () => {
 
 	for (const av of allAvatars) {
 		av.setDescriptor(desc);
-		av.setInspectLayers?.(state.inspectLayers);
+		av.setPuppetOptions?.({
+			faceMode: state.faceMode,
+			enabledParts: { ...state.enabledParts },
+			inspectLayers: state.inspectLayers,
+		});
 		av.setActivity(state.activeBehaviour);
 	}
+	heroBd.setAnchors({ message: bdBubble, composer });
 	hero.setAnchors({ message: bubble, composer });
 };
 
@@ -219,6 +412,7 @@ for (const item of AVATAR_CATALOG) {
 	b.onclick = () => {
 		state.selectedType = 'procedural';
 		state.proceduralKind = item.id;
+		setView('stage');
 		renderAll();
 	};
 	avatarGrid.appendChild(b);
@@ -243,19 +437,20 @@ for (const item of BEHAVIOURS) {
 	b.className = item.id === 'nudge' ? 'btn accent' : 'btn';
 	b.dataset.id = item.id;
 	b.textContent = item.label;
-	b.onclick = () => {
-		activeStream?.abort();
-		state.activeBehaviour = item.id;
-		setActiveBtn(behaviourGrid, item.id);
-		if (item.kind === 'affect') {
-			for (const av of allAvatars) av.triggerAffect(item.id);
-			statusMeta.textContent = `Affect overlay: ${item.label}`;
-		} else {
-			for (const av of allAvatars) av.setActivity(item.id);
-			statusMeta.textContent = `Activity: ${item.label}`;
-		}
-	};
+	b.onclick = () => triggerBehaviour(item.id);
 	behaviourGrid.appendChild(b);
+}
+
+for (const id of QUICK_BEHAVIOURS) {
+	const item = BEHAVIOURS.find((b) => b.id === id);
+	if (!item) continue;
+	const b = document.createElement('button');
+	b.type = 'button';
+	b.className = id === 'nudge' ? 'qbtn accent' : 'qbtn';
+	b.dataset.id = id;
+	b.textContent = item.label;
+	b.onclick = () => triggerBehaviour(id);
+	bdQuickBtns.appendChild(b);
 }
 
 toggleIngestBtn.onclick = () => {
@@ -313,6 +508,7 @@ const ingestFile = async (file) => {
 		toggleIngestBtn.textContent = '+ Upload';
 		state.selectedType = 'custom';
 		state.selectedCustomId = id;
+		setView('stage');
 		renderCustomList();
 		renderAll();
 	};
@@ -410,6 +606,7 @@ composer.addEventListener('input', () => {
 });
 
 setActiveBtn(behaviourGrid, state.activeBehaviour);
+setActiveBtn(bdQuickBtns, state.activeBehaviour);
 
 fetch('./assets/gen/rig.json')
 	.then((r) => r.json())
@@ -418,7 +615,8 @@ fetch('./assets/gen/rig.json')
 			id: 'gen',
 			name: 'Gen',
 			kind: 'puppet',
-			thumbUrl: './assets/gen/body.webp',
+			thumbUrl: './assets/gen/source.webp',
+			sourceUrl: './assets/gen/source.webp',
 			puppet: rig,
 		});
 		renderCustomList();

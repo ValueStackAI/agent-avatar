@@ -226,6 +226,9 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 		setInspectLayers: (enabled) => {
 			entity?.set?.({ inspectLayers: !!enabled });
 		},
+		setPuppetOptions: (opts = {}) => {
+			entity?.set?.(opts);
+		},
 		syncStage,
 		setEnvironment: (env = {}) => {
 			if (typeof env.dark === 'boolean' && env.dark !== dark) {
@@ -336,6 +339,7 @@ export class AgentAvatarElement extends BaseHTMLElement {
 	setAttention(target) { this._ctrl?.setAttention(target); }
 	setAnchors(anchors) { this._ctrl?.setAnchors(anchors); }
 	setInspectLayers(enabled) { this._ctrl?.setInspectLayers(enabled); }
+	setPuppetOptions(opts) { this._ctrl?.setPuppetOptions(opts); }
 	syncStage() { this._ctrl?.syncStage(); }
 	handleAgUiEvent(ev) { this._ctrl?.handleAgUiEvent(ev); }
 
