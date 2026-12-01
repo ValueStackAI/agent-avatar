@@ -56,6 +56,18 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 			<div class="sec-title">Avatar</div>
 			<div id="avatar-grid" class="grid-2"></div>
 		</div>
+		<div id="image-controls" style="display:none;flex-direction:column;gap:8px">
+			<div class="sec-title">Uploaded Image Rig</div>
+			<label class="btn" style="text-align:center">
+				Choose PNG / WebP
+				<input id="image-file" type="file" accept="image/png,image/webp,image/jpeg" hidden>
+			</label>
+			<div class="grid-2">
+				<button class="btn active" id="rig-smart" type="button">Auto-rig</button>
+				<button class="btn" id="rig-mesh" type="button">Mesh only</button>
+			</div>
+			<div id="rig-status" style="font-size:11px;color:var(--muted)">Upload any transparent PNG to animate it.</div>
+		</div>
 		<div>
 			<div class="sec-title">Style</div>
 			<div id="style-grid" class="grid-4"></div>

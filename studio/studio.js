@@ -1,6 +1,7 @@
 import {
 	AVATAR_CATALOG,
 	AVATAR_STYLES,
+	analyzeAvatarImage,
 	normalizeDescriptor,
 	registerAvatarElement,
 } from '/packages/web/src/index.js';
@@ -28,20 +29,80 @@ const BEHAVIOURS = [
 	{ id: 'waiting', label: 'Waiting', kind: 'activity' },
 	{ id: 'done', label: 'Done', kind: 'activity' },
 	{ id: 'nudge', label: 'Nudge', kind: 'activity' },
+	{ id: 'dormant', label: 'Sleep', kind: 'activity' },
 	{ id: 'error', label: 'Error', kind: 'activity' },
 	{ id: 'happy', label: 'Happy', kind: 'affect' },
 	{ id: 'surprised', label: 'Surprised', kind: 'affect' },
 	{ id: 'confused', label: 'Confused', kind: 'affect' },
 ];
 
-const state = { kind: 'ghost', style: 'live', activeBehaviour: 'idle' };
+const imageControls = document.getElementById('image-controls');
+const imageFileInput = document.getElementById('image-file');
+const rigSmartBtn = document.getElementById('rig-smart');
+const rigMeshBtn = document.getElementById('rig-mesh');
+const rigStatus = document.getElementById('rig-status');
+
+const state = {
+	kind: 'ghost',
+	style: 'live',
+	activeBehaviour: 'idle',
+	imageUrl: null,
+	detectedRig: null,
+	useSmartRig: true,
+};
 let activeStream = null;
 let typingTimer = 0;
 
 const renderDescriptor = () => {
-	const desc = normalizeDescriptor({ kind: state.kind, style: state.style });
-	descriptorJson.textContent = JSON.stringify(desc, null, 2);
+	imageControls.style.display = state.kind === 'image' ? 'flex' : 'none';
+	const rig =
+		state.kind === 'image' && state.detectedRig
+			? state.useSmartRig
+				? state.detectedRig
+				: { groundY: state.detectedRig.groundY, accent: state.detectedRig.accent }
+			: null;
+	const desc = normalizeDescriptor({
+		kind: state.kind,
+		style: state.style,
+		imageUrl: state.kind === 'image' ? state.imageUrl : null,
+		imageRig: rig,
+	});
+	const previewDesc = desc.imageUrl?.startsWith('data:')
+		? { ...desc, imageUrl: '<uploaded-data-url>' }
+		: desc;
+	descriptorJson.textContent = JSON.stringify(previewDesc, null, 2);
 	for (const av of allAvatars) av.setDescriptor(desc);
+};
+
+imageFileInput.addEventListener('change', async (ev) => {
+	const file = ev.target.files?.[0];
+	if (!file) return;
+	rigStatus.textContent = 'Analyzing feet, visor, and props...';
+	const reader = new FileReader();
+	reader.onload = async () => {
+		state.imageUrl = String(reader.result);
+		state.detectedRig = await analyzeAvatarImage(state.imageUrl);
+		const parts = ['grounded mesh'];
+		if (state.detectedRig.visor) parts.push('live visor');
+		if (state.detectedRig.holo) parts.push('floating prop');
+		rigStatus.textContent = `Detected: ${parts.join(' · ')} (${state.detectedRig.accent || '#22d3ee'})`;
+		renderDescriptor();
+	};
+	reader.readAsDataURL(file);
+});
+
+rigSmartBtn.onclick = () => {
+	state.useSmartRig = true;
+	rigSmartBtn.classList.add('active');
+	rigMeshBtn.classList.remove('active');
+	renderDescriptor();
+};
+
+rigMeshBtn.onclick = () => {
+	state.useSmartRig = false;
+	rigMeshBtn.classList.add('active');
+	rigSmartBtn.classList.remove('active');
+	renderDescriptor();
 };
 
 const appendLog = (ev) => {
