@@ -980,62 +980,6 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		const holoW = (partsCfg.holo?.width || 158) * S * rig.holoScale;
 		const holoH = holoImg ? (holoW * holoImg.height) / Math.max(1, holoImg.width) : holoW;
 
-		if (holoImg && rig.holoAlpha > 0.02 && rig.beamAlpha > 0.01) {
-			ctx.save();
-			const beamGrad = ctx.createLinearGradient(lArmWorldX + 40 * S, lArmWorldY + 10 * S, holoCenterX, holoCenterY);
-			beamGrad.addColorStop(0, rgbaStr(accentRgb, rig.beamAlpha * 0.45));
-			beamGrad.addColorStop(1, rgbaStr(accentRgb, 0));
-			ctx.fillStyle = beamGrad;
-			ctx.beginPath();
-			ctx.moveTo(lArmWorldX + 32 * S, lArmWorldY + 12 * S);
-			ctx.lineTo(holoCenterX - holoW * 0.45, holoCenterY - holoH * 0.42);
-			ctx.lineTo(holoCenterX + holoW * 0.42, holoCenterY + holoH * 0.44);
-			ctx.closePath();
-			ctx.fill();
-			ctx.restore();
-		}
-
-		if (holoImg && rig.holoAlpha > 0.02) {
-			ctx.save();
-			ctx.translate(holoCenterX, holoCenterY);
-			ctx.rotate(rig.holoRot + holoRecoilRot);
-			ctx.globalAlpha = clamp(rig.holoAlpha, 0, 1);
-			ctx.shadowColor = activity === 'done' ? 'rgba(16, 185, 129, 0.5)' : rgbaStr(accentRgb, 0.45);
-			ctx.shadowBlur = 14 * S;
-			ctx.drawImage(holoImg, -holoW * 0.5, -holoH * 0.5, holoW, holoH);
-
-			if (activity === 'working') {
-				const scanY = -holoH * 0.46 + ((t * 1.1) % 1) * holoH * 0.92;
-				const sg = ctx.createLinearGradient(0, scanY - 8 * S, 0, scanY + 8 * S);
-				sg.addColorStop(0, 'rgba(103,232,249,0)');
-				sg.addColorStop(0.5, 'rgba(165,243,252,0.42)');
-				sg.addColorStop(1, 'rgba(103,232,249,0)');
-				ctx.fillStyle = sg;
-				ctx.fillRect(-holoW * 0.46, scanY - 8 * S, holoW * 0.92, 16 * S);
-			}
-
-			for (let i = tapRipples.length - 1; i >= 0; i--) {
-				const rp = tapRipples[i];
-				const age = (t - rp.born) / 0.58;
-				if (age >= 1) {
-					tapRipples.splice(i, 1);
-					continue;
-				}
-				const rx = (rp.u - 0.5) * holoW;
-				const ry = (rp.v - 0.5) * holoH;
-				ctx.strokeStyle = `rgba(165, 243, 252, ${((1 - age) * 0.95).toFixed(2)})`;
-				ctx.lineWidth = 2.6 * S;
-				ctx.beginPath();
-				ctx.arc(rx, ry, (6 + age * 36) * S, 0, Math.PI * 2);
-				ctx.stroke();
-				ctx.fillStyle = `rgba(255, 255, 255, ${((1 - age) * 0.65).toFixed(2)})`;
-				ctx.beginPath();
-				ctx.arc(rx, ry, 5 * (1 - age) * S, 0, Math.PI * 2);
-				ctx.fill();
-			}
-			ctx.restore();
-		}
-
 		ctx.save();
 		ctx.translate(bodyX, bodyY);
 		ctx.rotate(rig.torsoRot);
@@ -1093,6 +1037,83 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			ctx.shadowOffsetY = 4 * S;
 			ctx.drawImage(lArmImg, -lPivotX, -lPivotY, lArmW, lArmH);
 			ctx.restore();
+		}
+
+		if (holoImg && rig.holoAlpha > 0.02 && rig.beamAlpha > 0.01) {
+			ctx.save();
+			const beamGrad = ctx.createLinearGradient(lArmWorldX + 40 * S, lArmWorldY + 10 * S, holoCenterX, holoCenterY);
+			beamGrad.addColorStop(0, rgbaStr(accentRgb, rig.beamAlpha * 0.42));
+			beamGrad.addColorStop(1, rgbaStr(accentRgb, 0));
+			ctx.fillStyle = beamGrad;
+			ctx.beginPath();
+			ctx.moveTo(lArmWorldX + 32 * S, lArmWorldY + 12 * S);
+			ctx.lineTo(holoCenterX - holoW * 0.45, holoCenterY - holoH * 0.42);
+			ctx.lineTo(holoCenterX + holoW * 0.42, holoCenterY + holoH * 0.44);
+			ctx.closePath();
+			ctx.fill();
+			ctx.restore();
+		}
+
+		if (holoImg && rig.holoAlpha > 0.02) {
+			ctx.save();
+			ctx.translate(holoCenterX, holoCenterY);
+			ctx.rotate(rig.holoRot + holoRecoilRot);
+			ctx.globalAlpha = clamp(rig.holoAlpha * 0.86, 0, 0.92);
+			ctx.shadowColor = activity === 'done' ? 'rgba(16, 185, 129, 0.5)' : rgbaStr(accentRgb, 0.45);
+			ctx.shadowBlur = 14 * S;
+			ctx.drawImage(holoImg, -holoW * 0.5, -holoH * 0.5, holoW, holoH);
+
+			if (activity === 'working') {
+				const scanY = -holoH * 0.46 + ((t * 1.1) % 1) * holoH * 0.92;
+				const sg = ctx.createLinearGradient(0, scanY - 8 * S, 0, scanY + 8 * S);
+				sg.addColorStop(0, 'rgba(103,232,249,0)');
+				sg.addColorStop(0.5, 'rgba(165,243,252,0.42)');
+				sg.addColorStop(1, 'rgba(103,232,249,0)');
+				ctx.fillStyle = sg;
+				ctx.fillRect(-holoW * 0.46, scanY - 8 * S, holoW * 0.92, 16 * S);
+			}
+
+			for (let i = tapRipples.length - 1; i >= 0; i--) {
+				const rp = tapRipples[i];
+				const age = (t - rp.born) / 0.58;
+				if (age >= 1) {
+					tapRipples.splice(i, 1);
+					continue;
+				}
+				const rx = (rp.u - 0.5) * holoW;
+				const ry = (rp.v - 0.5) * holoH;
+				ctx.strokeStyle = `rgba(165, 243, 252, ${((1 - age) * 0.95).toFixed(2)})`;
+				ctx.lineWidth = 2.6 * S;
+				ctx.beginPath();
+				ctx.arc(rx, ry, (6 + age * 36) * S, 0, Math.PI * 2);
+				ctx.stroke();
+				ctx.fillStyle = `rgba(255, 255, 255, ${((1 - age) * 0.65).toFixed(2)})`;
+				ctx.beginPath();
+				ctx.arc(rx, ry, 5 * (1 - age) * S, 0, Math.PI * 2);
+				ctx.fill();
+			}
+			ctx.restore();
+
+			const dxTip = tipWorldX - holoCenterX;
+			const dyTip = tipWorldY - holoCenterY;
+			if (
+				!knockActive &&
+				rig.holoAlpha > 0.35 &&
+				Math.abs(dxTip) < holoW * 0.54 &&
+				Math.abs(dyTip) < holoH * 0.54
+			) {
+				ctx.save();
+				const haloR = (activity === 'working' ? 28 : 18) * S;
+				const tg = ctx.createRadialGradient(tipWorldX, tipWorldY, 1, tipWorldX, tipWorldY, haloR);
+				tg.addColorStop(0, 'rgba(224, 247, 255, 0.85)');
+				tg.addColorStop(0.4, rgbaStr(accentRgb, 0.48));
+				tg.addColorStop(1, rgbaStr(accentRgb, 0));
+				ctx.fillStyle = tg;
+				ctx.beginPath();
+				ctx.arc(tipWorldX, tipWorldY, haloR, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.restore();
+			}
 		}
 
 		if (activity === 'sleeping') {
