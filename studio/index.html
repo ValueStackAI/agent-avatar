@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Avatar Studio — AG-UI &amp; Pydantic AI</title>
+<title>Agent Avatar Studio — Live Playground</title>
 <style>
 :root {
 	--bg: #0b0d11;
@@ -12,53 +12,72 @@
 	--border: rgba(255,255,255,0.09);
 	--text: #e8edf5;
 	--muted: #8b95a7;
-	--accent: #5e8bff;
+	--accent: #22d3ee;
+	--stage-bg: radial-gradient(520px 320px at 32% 48%, rgba(34,211,238,0.11), transparent 70%), #0e1118;
+	--bubble-bg: #171c26;
+	--bubble-border: rgba(255,255,255,0.12);
+	--bubble-text: #e8edf5;
+}
+body.light-stage {
+	--stage-bg: radial-gradient(520px 320px at 32% 48%, rgba(34,211,238,0.12), transparent 70%), linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%);
+	--bubble-bg: #ffffff;
+	--bubble-border: rgba(15,23,42,0.12);
+	--bubble-text: #0f172a;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, -apple-system, sans-serif; }
-.layout { display: grid; grid-template-columns: 300px 1fr 340px; height: 100vh; }
-.panel { background: var(--panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.layout { display: grid; grid-template-columns: 300px 1fr 330px; height: 100vh; }
+.panel { background: var(--panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
 .panel.right { border-right: 0; border-left: 1px solid var(--border); }
-.brand { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 15px; }
-.badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(94,139,255,0.16); color: #9db8ff; font-weight: 500; }
+.brand { display: flex; align-items: center; justify-content: space-between; font-weight: 650; font-size: 15px; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(34,211,238,0.16); color: #67e8f9; font-weight: 600; }
 .sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 6px; font: inherit; font-size: 12px; cursor: pointer; transition: border-color 140ms, background 140ms; }
+.btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 6px; font: inherit; font-size: 12px; cursor: pointer; transition: border-color 140ms, background 140ms; text-align: center; }
 .btn:hover { border-color: rgba(255,255,255,0.24); }
-.btn.active { border-color: var(--accent); background: rgba(94,139,255,0.18); color: #fff; }
-.stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px; position: relative; }
-.stage-card { display: flex; align-items: center; gap: 20px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 16px; padding: 14px 18px; max-width: 520px; width: 100%; }
-.bubble { font-size: 13px; color: var(--text); flex: 1; }
-.bubble-meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
-.composer { width: 100%; max-width: 520px; display: flex; gap: 8px; }
-.composer input { flex: 1; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: var(--text); font: inherit; }
+.btn.active { border-color: var(--accent); background: rgba(34,211,238,0.16); color: #fff; }
+.btn.accent { background: linear-gradient(180deg, #06b6d4 0%, #0891b2 100%); border-color: rgba(103,232,249,0.4); color: #fff; font-weight: 600; }
+.stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px; position: relative; background: var(--stage-bg); transition: background 200ms ease; }
+.stage-top { position: absolute; top: 16px; right: 20px; display: flex; gap: 8px; z-index: 20; }
+.hero-row { display: flex; align-items: center; gap: 28px; max-width: 660px; width: 100%; padding: 20px 10px 8px; }
+.hero-avatar-wrap { position: relative; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; }
+.stage-card { flex: 1; background: var(--bubble-bg); border: 1px solid var(--bubble-border); color: var(--bubble-text); border-radius: 16px; padding: 16px 20px; box-shadow: 0 6px 22px -12px rgba(15,23,42,0.24); position: relative; }
+.bubble { font-size: 14px; line-height: 1.55; }
+.bubble-meta { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+.composer { width: 100%; max-width: 660px; display: flex; gap: 8px; }
+.composer input { flex: 1; background: var(--bubble-bg); border: 1px solid var(--bubble-border); border-radius: 10px; padding: 10px 14px; color: var(--bubble-text); font: inherit; }
 .composer input:focus { outline: none; border-color: var(--accent); }
-.sizes { display: flex; align-items: flex-end; gap: 20px; }
+.sizes { display: flex; align-items: flex-end; gap: 28px; padding-top: 8px; }
 .sz { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
-.log { flex: 1; background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 220px; }
+.log { flex: 1; background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 200px; }
 .log-row { padding: 6px 8px; border-radius: 6px; background: rgba(255,255,255,0.03); border-left: 2px solid var(--accent); word-break: break-word; }
 .log-row.custom { border-left-color: #d97aff; }
 .log-row.err { border-left-color: #ff5d6c; }
-.code { background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b7c8e6; white-space: pre-wrap; margin: 0; }
+.code { background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b7c8e6; white-space: pre-wrap; margin: 0; max-height: 220px; overflow: auto; }
 @media (max-width: 1040px) { .layout { grid-template-columns: 1fr; height: auto; } }
 </style>
 </head>
-<body>
+<body class="light-stage">
 <div class="layout">
 	<aside class="panel">
 		<div class="brand">
-			<span>Agent Avatar</span>
-			<span class="badge">AG-UI v1</span>
+			<span>Agent Avatar Studio</span>
+			<span class="badge">Standalone</span>
 		</div>
 		<div>
 			<div class="sec-title">Avatar</div>
 			<div id="avatar-grid" class="grid-2"></div>
 		</div>
+		<div id="puppet-controls" style="display:none;flex-direction:column;gap:8px">
+			<div class="sec-title">Articulated Puppet</div>
+			<button class="btn" id="inspect-layers" type="button">Inspect Layers &amp; Joints</button>
+			<div style="font-size:11px;color:var(--muted)">5 layers (body shell, visor OLED, right tablet arm, left pointer arm, floating hologram). Try Thinking, Tools, Sleep, and Nudge.</div>
+		</div>
 		<div id="image-controls" style="display:none;flex-direction:column;gap:8px">
 			<div class="sec-title">Uploaded Image Rig</div>
-			<label class="btn" style="text-align:center">
+			<label class="btn">
 				Choose PNG / WebP
 				<input id="image-file" type="file" accept="image/png,image/webp,image/jpeg" hidden>
 			</label>
@@ -79,17 +98,23 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 	</aside>
 
 	<main class="stage">
-		<agent-avatar id="hero" kind="ghost" style-preset="live" size="260"></agent-avatar>
-		<div class="sizes">
-			<div class="sz"><agent-avatar id="sz-80" kind="ghost" size="80"></agent-avatar><span>80px</span></div>
-			<div class="sz"><agent-avatar id="sz-64" kind="ghost" size="64"></agent-avatar><span>64px</span></div>
-			<div class="sz"><agent-avatar id="sz-40" kind="ghost" size="40"></agent-avatar><span>40px</span></div>
+		<div class="stage-top">
+			<button class="btn active" id="theme-light" type="button">Light stage</button>
+			<button class="btn" id="theme-dark" type="button">Dark stage</button>
 		</div>
-		<div class="stage-card" id="message-bubble">
-			<div class="bubble">
-				<div id="status-line">Idle — click a behaviour or stream a live AG-UI turn.</div>
-				<div class="bubble-meta" id="status-meta">Protocol: agent-avatar/v1 over AG-UI SSE</div>
+		<div class="hero-row">
+			<div class="hero-avatar-wrap">
+				<agent-avatar id="hero" kind="puppet" style-preset="live" size="240" theme="light"></agent-avatar>
 			</div>
+			<div class="stage-card" id="message-bubble" data-message-branding="studio">
+				<div class="bubble" id="status-line">I checked 42 pipeline specs and caught 3 schema drifts before tomorrow's deploy. Click Nudge to watch the hand knock on this bubble.</div>
+				<div class="bubble-meta" id="status-meta">Articulated puppet · @agent-avatar/web (zero EchoAI / zero Convex)</div>
+			</div>
+		</div>
+		<div class="sizes">
+			<div class="sz"><agent-avatar id="sz-80" kind="puppet" size="80" theme="light"></agent-avatar><span>80px</span></div>
+			<div class="sz"><agent-avatar id="sz-64" kind="puppet" size="64" theme="light"></agent-avatar><span>64px</span></div>
+			<div class="sz"><agent-avatar id="sz-40" kind="puppet" size="40" theme="light"></agent-avatar><span>40px</span></div>
 		</div>
 		<div class="composer">
 			<input id="composer-input" type="text" placeholder="Type here to trigger reading + attention choreography...">
@@ -98,11 +123,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 	<aside class="panel right">
 		<div>
-			<div class="sec-title">Live AG-UI Stream (Pydantic AI format)</div>
+			<div class="sec-title">Live AG-UI Stream</div>
 			<div class="grid-3">
-				<button class="btn" id="play-turn">Full Turn</button>
-				<button class="btn" id="play-wait">Wait + Nudge</button>
-				<button class="btn" id="play-error">Run Error</button>
+				<button class="btn" id="play-turn" type="button">Full Turn</button>
+				<button class="btn" id="play-wait" type="button">Wait + Nudge</button>
+				<button class="btn" id="play-error" type="button">Run Error</button>
 			</div>
 		</div>
 		<div style="display:flex;flex-direction:column;flex:1;min-height:0">

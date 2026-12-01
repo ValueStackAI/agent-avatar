@@ -1,5 +1,6 @@
 import { createEntity } from './entity-player.js';
 import { createImageEntity } from './image-player.js';
+import { createPuppetEntity } from './puppet-player.js';
 import {
 	createAgUiBridge,
 	engineActivityOf,
@@ -50,29 +51,37 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 		const spec = toEngineSpec(desc, { dark, fps: options.fps ?? 0, seed: options.seed ?? 101 });
 		const box = Math.max(container.offsetWidth || 0, container.offsetHeight || 0);
 		const framing = options.framing || (box > 0 && box <= 128 ? 'thumb' : 'full');
-		const createFn = spec.kind === 'image' && spec.imageUrl ? createImageEntity : createEntity;
+		const isPuppet = spec.kind === 'puppet' && spec.puppet;
+		const isImage = spec.kind === 'image' && spec.imageUrl;
+		const createFn = isPuppet ? createPuppetEntity : isImage ? createImageEntity : createEntity;
 		const mountSpec =
-			spec.kind === 'image' && !spec.imageUrl ? { ...spec, kind: 'glass' } : spec;
+			(spec.kind === 'image' && !spec.imageUrl) || (spec.kind === 'puppet' && !spec.puppet)
+				? { ...spec, kind: 'glass' }
+				: spec;
 		entity = createFn(container, mountSpec, {
 			activity: engineActivityOf(activity),
 			mood: 'neutral',
 			framing,
 			reducedMotion: reducedMotion || paused,
 		});
+		entity.setAnchors?.(choreo.getAnchors());
 		syncStage();
 	};
 
 	const applyVisualActivity = (next) => {
 		if (affectResetTimer) { clearTimeout(affectResetTimer); affectResetTimer = 0; }
 		const gaze = next === 'reading' ? choreo.resolveAttention('composer') : null;
+		const isPuppet = desc.kind === 'puppet' && !!desc.puppet;
 		const hasBubbleKnock = next === 'nudge' && isBubbleInteraction() && choreo.getAnchors()?.message instanceof Element;
 		entity?.set({
-			activity: engineActivityOf(hasBubbleKnock && desc.kind !== 'image' ? 'waiting' : next),
+			activity: engineActivityOf(hasBubbleKnock && desc.kind !== 'image' && !isPuppet ? 'waiting' : next),
 			mood: 'neutral',
 			gaze,
 			clearOneShots: true,
 		});
-		choreo.playForActivity(next, reducedMotion, { bubbleInteraction: isBubbleInteraction(), kind: desc.kind });
+		if (!(isPuppet && next === 'nudge')) {
+			choreo.playForActivity(next, reducedMotion, { bubbleInteraction: isBubbleInteraction(), kind: desc.kind });
+		}
 		syncStage();
 	};
 
@@ -211,7 +220,11 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 		setAttention,
 		setAnchors: (anchors) => {
 			choreo.setAnchors(anchors);
+			entity?.setAnchors?.(anchors);
 			syncStage();
+		},
+		setInspectLayers: (enabled) => {
+			entity?.set?.({ inspectLayers: !!enabled });
 		},
 		syncStage,
 		setEnvironment: (env = {}) => {
@@ -322,6 +335,7 @@ export class AgentAvatarElement extends BaseHTMLElement {
 	pulse(kind) { this._ctrl?.pulse(kind); }
 	setAttention(target) { this._ctrl?.setAttention(target); }
 	setAnchors(anchors) { this._ctrl?.setAnchors(anchors); }
+	setInspectLayers(enabled) { this._ctrl?.setInspectLayers(enabled); }
 	syncStage() { this._ctrl?.syncStage(); }
 	handleAgUiEvent(ev) { this._ctrl?.handleAgUiEvent(ev); }
 

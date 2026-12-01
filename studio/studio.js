@@ -17,6 +17,15 @@ const eventLog = document.getElementById('event-log');
 const descriptorJson = document.getElementById('descriptor-json');
 const bubble = document.getElementById('message-bubble');
 const composer = document.getElementById('composer-input');
+const puppetControls = document.getElementById('puppet-controls');
+const inspectLayersBtn = document.getElementById('inspect-layers');
+const imageControls = document.getElementById('image-controls');
+const imageFileInput = document.getElementById('image-file');
+const rigSmartBtn = document.getElementById('rig-smart');
+const rigMeshBtn = document.getElementById('rig-mesh');
+const rigStatus = document.getElementById('rig-status');
+const themeLightBtn = document.getElementById('theme-light');
+const themeDarkBtn = document.getElementById('theme-dark');
 
 hero.setAnchors({ message: bubble, composer });
 
@@ -36,24 +45,21 @@ const BEHAVIOURS = [
 	{ id: 'confused', label: 'Confused', kind: 'affect' },
 ];
 
-const imageControls = document.getElementById('image-controls');
-const imageFileInput = document.getElementById('image-file');
-const rigSmartBtn = document.getElementById('rig-smart');
-const rigMeshBtn = document.getElementById('rig-mesh');
-const rigStatus = document.getElementById('rig-status');
-
 const state = {
-	kind: 'ghost',
+	kind: 'puppet',
 	style: 'live',
-	activeBehaviour: 'idle',
+	activeBehaviour: 'tools',
 	imageUrl: null,
 	detectedRig: null,
 	useSmartRig: true,
+	puppetRig: null,
+	inspectLayers: false,
 };
 let activeStream = null;
 let typingTimer = 0;
 
 const renderDescriptor = () => {
+	puppetControls.style.display = state.kind === 'puppet' ? 'flex' : 'none';
 	imageControls.style.display = state.kind === 'image' ? 'flex' : 'none';
 	const rig =
 		state.kind === 'image' && state.detectedRig
@@ -66,43 +72,17 @@ const renderDescriptor = () => {
 		style: state.style,
 		imageUrl: state.kind === 'image' ? state.imageUrl : null,
 		imageRig: rig,
+		puppet: state.kind === 'puppet' ? state.puppetRig : null,
 	});
 	const previewDesc = desc.imageUrl?.startsWith('data:')
 		? { ...desc, imageUrl: '<uploaded-data-url>' }
 		: desc;
 	descriptorJson.textContent = JSON.stringify(previewDesc, null, 2);
-	for (const av of allAvatars) av.setDescriptor(desc);
-};
-
-imageFileInput.addEventListener('change', async (ev) => {
-	const file = ev.target.files?.[0];
-	if (!file) return;
-	rigStatus.textContent = 'Analyzing feet, visor, and props...';
-	const reader = new FileReader();
-	reader.onload = async () => {
-		state.imageUrl = String(reader.result);
-		state.detectedRig = await analyzeAvatarImage(state.imageUrl);
-		const parts = ['grounded mesh'];
-		if (state.detectedRig.visor) parts.push('live visor');
-		if (state.detectedRig.holo) parts.push('floating prop');
-		rigStatus.textContent = `Detected: ${parts.join(' · ')} (${state.detectedRig.accent || '#22d3ee'})`;
-		renderDescriptor();
-	};
-	reader.readAsDataURL(file);
-});
-
-rigSmartBtn.onclick = () => {
-	state.useSmartRig = true;
-	rigSmartBtn.classList.add('active');
-	rigMeshBtn.classList.remove('active');
-	renderDescriptor();
-};
-
-rigMeshBtn.onclick = () => {
-	state.useSmartRig = false;
-	rigMeshBtn.classList.add('active');
-	rigSmartBtn.classList.remove('active');
-	renderDescriptor();
+	for (const av of allAvatars) {
+		av.setDescriptor(desc);
+		av.setInspectLayers?.(state.inspectLayers);
+	}
+	hero.setAnchors({ message: bubble, composer });
 };
 
 const appendLog = (ev) => {
@@ -151,7 +131,7 @@ for (const item of AVATAR_STYLES) {
 const behaviourGrid = document.getElementById('behaviour-grid');
 for (const item of BEHAVIOURS) {
 	const b = document.createElement('button');
-	b.className = 'btn';
+	b.className = item.id === 'nudge' ? 'btn accent' : 'btn';
 	b.dataset.id = item.id;
 	b.textContent = item.label;
 	b.onclick = () => {
@@ -160,19 +140,65 @@ for (const item of BEHAVIOURS) {
 		setActiveBtn(behaviourGrid, item.id);
 		if (item.kind === 'affect') {
 			for (const av of allAvatars) av.triggerAffect(item.id);
-			statusLine.textContent = `Affect overlay: ${item.label}`;
+			statusMeta.textContent = `Affect overlay: ${item.label}`;
 		} else {
 			for (const av of allAvatars) av.setActivity(item.id);
-			statusLine.textContent = `Activity: ${item.label}`;
+			statusMeta.textContent = `Activity: ${item.label}`;
 		}
 	};
 	behaviourGrid.appendChild(b);
 }
 
+inspectLayersBtn.onclick = () => {
+	state.inspectLayers = !state.inspectLayers;
+	inspectLayersBtn.classList.toggle('active', state.inspectLayers);
+	for (const av of allAvatars) av.setInspectLayers?.(state.inspectLayers);
+};
+
+imageFileInput.addEventListener('change', async (ev) => {
+	const file = ev.target.files?.[0];
+	if (!file) return;
+	rigStatus.textContent = 'Analyzing feet, visor, and props...';
+	const reader = new FileReader();
+	reader.onload = async () => {
+		state.imageUrl = String(reader.result);
+		state.detectedRig = await analyzeAvatarImage(state.imageUrl);
+		const parts = ['grounded mesh'];
+		if (state.detectedRig.visor) parts.push('live visor');
+		if (state.detectedRig.holo) parts.push('floating prop');
+		rigStatus.textContent = `Detected: ${parts.join(' · ')} (${state.detectedRig.accent || '#22d3ee'})`;
+		renderDescriptor();
+	};
+	reader.readAsDataURL(file);
+});
+
+rigSmartBtn.onclick = () => {
+	state.useSmartRig = true;
+	rigSmartBtn.classList.add('active');
+	rigMeshBtn.classList.remove('active');
+	renderDescriptor();
+};
+
+rigMeshBtn.onclick = () => {
+	state.useSmartRig = false;
+	rigMeshBtn.classList.add('active');
+	rigSmartBtn.classList.remove('active');
+	renderDescriptor();
+};
+
+const applyStageTheme = (isLight) => {
+	document.body.classList.toggle('light-stage', isLight);
+	themeLightBtn.classList.toggle('active', isLight);
+	themeDarkBtn.classList.toggle('active', !isLight);
+	for (const av of allAvatars) av.setAttribute('theme', isLight ? 'light' : 'dark');
+};
+themeLightBtn.onclick = () => applyStageTheme(true);
+themeDarkBtn.onclick = () => applyStageTheme(false);
+
 const runScenario = async (scenario) => {
 	activeStream?.abort();
 	eventLog.innerHTML = '';
-	statusLine.textContent = `Streaming AG-UI scenario: ${scenario}...`;
+	statusMeta.textContent = `Streaming AG-UI scenario: ${scenario}...`;
 	const ctrl = new AbortController();
 	activeStream = ctrl;
 	try {
@@ -195,12 +221,11 @@ const runScenario = async (scenario) => {
 				const ev = JSON.parse(raw);
 				appendLog(ev);
 				for (const av of allAvatars) av.handleAgUiEvent(ev);
-				statusLine.textContent = ev.type === 'TEXT_MESSAGE_CONTENT' ? ev.delta : `Event: ${ev.type}${ev.toolCallName ? ` (${ev.toolCallName})` : ev.name ? ` (${ev.name})` : ''}`;
-				statusMeta.textContent = `Live AG-UI event -> <agent-avatar>`;
+				statusMeta.textContent = `Live AG-UI event: ${ev.type}${ev.toolCallName ? ` (${ev.toolCallName})` : ev.name ? ` (${ev.name})` : ''}`;
 			}
 		}
 	} catch (err) {
-		if (err?.name !== 'AbortError') statusLine.textContent = `Stream error: ${err.message}`;
+		if (err?.name !== 'AbortError') statusMeta.textContent = `Stream error: ${err.message}`;
 	}
 };
 
@@ -214,18 +239,25 @@ composer.addEventListener('input', () => {
 		av.setAttention('composer');
 		av.pulse('typing');
 	}
-	statusLine.textContent = 'Reading user input (attention -> composer)';
+	statusMeta.textContent = 'Reading user input (attention -> composer)';
 	clearTimeout(typingTimer);
 	typingTimer = setTimeout(() => {
 		for (const av of allAvatars) {
 			av.setActivity('idle');
 			av.setAttention(null);
 		}
-		statusLine.textContent = 'Idle';
+		statusMeta.textContent = 'Idle';
 	}, 1100);
 });
 
 setActiveBtn(avatarGrid, state.kind);
 setActiveBtn(styleGrid, state.style);
 setActiveBtn(behaviourGrid, state.activeBehaviour);
-renderDescriptor();
+
+fetch('/studio/assets/gen/rig.json')
+	.then((r) => r.json())
+	.then((rig) => {
+		state.puppetRig = rig;
+		renderDescriptor();
+		for (const av of allAvatars) av.setActivity(state.activeBehaviour);
+	});

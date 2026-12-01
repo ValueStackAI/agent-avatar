@@ -1,0 +1,58 @@
+{
+  "baseWidth": 512,
+  "baseHeight": 768,
+  "groundPivot": {
+    "x": 256,
+    "y": 710
+  },
+  "accent": "#22d3ee",
+  "visor": {
+    "cx": 242.5,
+    "cy": 212.5,
+    "rx": 71,
+    "ry": 68
+  },
+  "parts": {
+    "body": {
+      "src": "/studio/assets/gen/body.webp",
+      "width": 512,
+      "height": 768
+    },
+    "rightArm": {
+      "src": "/studio/assets/gen/right-arm.webp",
+      "width": 172,
+      "shoulder": {
+        "x": 156,
+        "y": 362
+      },
+      "pivotRatio": {
+        "x": 0.6,
+        "y": 0.3
+      }
+    },
+    "leftArm": {
+      "src": "/studio/assets/gen/left-arm.webp",
+      "width": 166,
+      "shoulder": {
+        "x": 340,
+        "y": 354
+      },
+      "pivotRatio": {
+        "x": 0.2,
+        "y": 0.36
+      },
+      "tipRatio": {
+        "x": 0.78,
+        "y": 0.14
+      }
+    },
+    "holo": {
+      "src": "/studio/assets/gen/holo.webp",
+      "width": 158,
+      "offset": {
+        "x": 188,
+        "y": -470
+      }
+    }
+  }
+}

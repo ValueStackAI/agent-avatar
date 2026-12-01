@@ -1,4 +1,4 @@
-export type AvatarKind = 'glass' | 'liquid' | 'core' | 'pod' | 'mesh' | 'ghost' | 'halo' | 'face' | 'image';
+export type AvatarKind = 'glass' | 'liquid' | 'core' | 'pod' | 'mesh' | 'ghost' | 'halo' | 'face' | 'image' | 'puppet';
 
 export type AvatarStyle = 'live' | 'sketch' | 'riso' | 'hologram' | 'pixel' | 'crt' | 'chrome' | 'thermal';
 
@@ -49,6 +49,30 @@ export type AvatarBehavior = {
 	spatialStage?: boolean;
 };
 
+export type AvatarPuppetPart = {
+	src: string;
+	width?: number;
+	height?: number;
+	shoulder?: { x: number; y: number };
+	pivotRatio?: { x: number; y: number };
+	tipRatio?: { x: number; y: number };
+	offset?: { x: number; y: number };
+};
+
+export type AvatarPuppetSpec = {
+	baseWidth?: number;
+	baseHeight?: number;
+	groundPivot?: { x: number; y: number };
+	accent?: string;
+	visor?: { cx: number; cy: number; rx: number; ry: number };
+	parts: {
+		body: AvatarPuppetPart;
+		rightArm?: AvatarPuppetPart;
+		leftArm?: AvatarPuppetPart;
+		holo?: AvatarPuppetPart;
+	};
+};
+
 export type AvatarDescriptor = {
 	protocol?: 'agent-avatar/v1';
 	renderer?: 'entity-2d';
@@ -62,6 +86,7 @@ export type AvatarDescriptor = {
 	behavior?: AvatarBehavior;
 	imageUrl?: string | null;
 	imageRig?: AvatarImageRig | null;
+	puppet?: AvatarPuppetSpec | null;
 	fallbackImageUrl?: string | null;
 };
 

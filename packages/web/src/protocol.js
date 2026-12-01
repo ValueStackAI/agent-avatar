@@ -10,6 +10,7 @@ export const AVATAR_CATALOG = [
 	{ id: 'halo', name: 'Blue orb', canEyes: true, canFill: false },
 	{ id: 'face', name: 'Colour ring', canEyes: true, canFill: true },
 	{ id: 'image', name: 'Uploaded image', canEyes: false, canFill: false },
+	{ id: 'puppet', name: 'Articulated puppet', canEyes: false, canFill: false },
 ];
 
 export const AVATAR_STYLES = [
@@ -94,6 +95,7 @@ export const normalizeDescriptor = (input = {}) => {
 		},
 		imageUrl: input.imageUrl || null,
 		imageRig: input.imageRig || null,
+		puppet: input.puppet || null,
 		fallbackImageUrl: input.fallbackImageUrl || null,
 	};
 };
@@ -115,6 +117,7 @@ export const toEngineSpec = (descriptor, env = {}) => {
 		seed: env.seed ?? 101,
 		imageUrl: desc.imageUrl || desc.fallbackImageUrl || null,
 		imageRig: desc.imageRig || null,
+		puppet: desc.puppet || null,
 	};
 };
 
