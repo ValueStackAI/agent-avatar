@@ -326,6 +326,101 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		window.addEventListener('pointermove', onPointerMove, { passive: true });
 	}
 
+	const drawDatabaseCore = (c, opts = {}) => {
+		const {
+			t = 0,
+			scale = 1.12,
+			tierGap = 25,
+			bob = 0,
+			stagger = 0,
+			orbitSpeed = 1.1,
+			alpha = 1,
+			wireframe = false,
+			hueMode = 'cyan',
+			pulseTier = -1,
+			scanLine = false,
+			brokenOrbit = false,
+		} = opts;
+
+		const colA = hueMode === 'amber' ? '#f59e0b' : hueMode === 'crimson' ? '#f43f5e' : hueMode === 'emerald' ? '#10b981' : accentHex;
+		const colB = hueMode === 'amber' ? '#fde68a' : hueMode === 'crimson' ? '#fda4af' : hueMode === 'emerald' ? '#6ee7b7' : brightHex;
+		const colC = hueMode === 'amber' ? '#fb923c' : hueMode === 'crimson' ? '#fb7185' : hueMode === 'emerald' ? '#34d399' : '#2dd4bf';
+
+		c.save();
+		c.scale(scale, scale);
+		c.globalAlpha = clamp(alpha, 0, 1);
+		c.shadowColor = colA;
+		c.shadowBlur = wireframe ? 8 : 22;
+
+		const rx = 42;
+		const dh = 13.5;
+		for (let i = 2; i >= 0; i--) {
+			const yy = -tierGap + i * tierGap + bob;
+			const ox = stagger ? Math.sin(t * 4.5 + i * 2.1) * stagger * (i === 1 ? -1 : 1) : 0;
+			const isLit = pulseTier === i;
+			if (wireframe) {
+				c.strokeStyle = colB;
+				c.lineWidth = 3.2;
+				c.beginPath();
+				c.ellipse(ox, yy, rx, dh, 0, 0, Math.PI * 2);
+				c.stroke();
+				c.beginPath();
+				c.ellipse(ox, yy + 10, rx, dh, 0, 0.15, Math.PI - 0.15);
+				c.stroke();
+			} else {
+				const grad = c.createLinearGradient(ox - rx, yy, ox + rx, yy);
+				grad.addColorStop(0, colA);
+				grad.addColorStop(0.5, isLit ? '#ffffff' : colB);
+				grad.addColorStop(1, colC);
+				c.fillStyle = grad;
+				c.beginPath();
+				c.ellipse(ox, yy + 12, rx, dh, 0, 0, Math.PI);
+				c.lineTo(ox - rx, yy);
+				c.ellipse(ox, yy, rx, dh, 0, Math.PI, 0, true);
+				c.closePath();
+				c.fill();
+				c.fillStyle = i === 0 || isLit ? '#e0f7ff' : colB;
+				c.beginPath();
+				c.ellipse(ox, yy, rx, dh, 0, 0, Math.PI * 2);
+				c.fill();
+			}
+		}
+
+		if (scanLine) {
+			const sy = -36 + ((t * 1.4) % 1) * 86;
+			c.strokeStyle = '#ffffff';
+			c.lineWidth = 3.5;
+			c.beginPath();
+			c.moveTo(-54, sy);
+			c.lineTo(54, sy);
+			c.stroke();
+		}
+
+		c.save();
+		c.rotate(-0.24);
+		c.strokeStyle = colB;
+		c.lineWidth = wireframe ? 3.5 : 6;
+		c.lineCap = 'round';
+		if (brokenOrbit) {
+			c.setLineDash([18, 16]);
+		}
+		c.beginPath();
+		c.ellipse(0, 6, 80, 32, 0, 0.16, Math.PI * 1.74);
+		c.stroke();
+		c.setLineDash([]);
+
+		const nodeCount = wireframe ? 2 : 3;
+		for (let k = 0; k < nodeCount; k++) {
+			const a = t * orbitSpeed + k * 2.1;
+			c.fillStyle = k === 0 && !wireframe ? '#ffffff' : colB;
+			c.beginPath();
+			c.arc(Math.cos(a) * 80, 6 + Math.sin(a) * 32, wireframe ? 5 : k === 0 ? 8.5 : 6, 0, Math.PI * 2);
+			c.fill();
+		}
+		c.restore();
+		c.restore();
+	};
+
 	const drawVisorOled = (t, knockActive, knockP, activeOneShot) => {
 		if (!vCtx || !visorCfg) return;
 		const c = vCtx;
@@ -350,279 +445,188 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			c.stroke();
 		}
 
-		if (knockActive && knockP > 0.16 && knockP < 0.80) {
+		const gx = pointer[0] * 14;
+		const gy = pointer[1] * 11;
+
+		if (knockActive) {
 			c.save();
-			c.translate(cx + 16, cy);
-			c.shadowColor = accentHex;
-			c.shadowBlur = 24;
-			c.strokeStyle = brightHex;
-			c.fillStyle = brightHex;
-			c.lineWidth = 13;
-			c.lineCap = 'round';
+			c.translate(cx + 10, cy);
+			drawDatabaseCore(c, { t, scale: 1.15, bob: Math.sin(t * 8) * 3, orbitSpeed: 3.2 });
+			const ping = (knockP * 2.2) % 1;
+			c.strokeStyle = rgbaStr(accentRgb, (1 - ping) * 0.9);
+			c.lineWidth = 5;
 			c.beginPath();
-			c.arc(-34, -4, 18, 0, Math.PI * 2);
-			c.fill();
-			c.beginPath();
-			c.arc(34, 4, 20, Math.PI * 1.12, Math.PI * 1.88);
-			c.stroke();
-			c.lineWidth = 9;
-			c.beginPath();
-			c.arc(0, 26, 26, 0.15 * Math.PI, 0.85 * Math.PI);
+			c.arc(0, 0, 26 + ping * 72, 0, Math.PI * 2);
 			c.stroke();
 			c.restore();
 			return;
 		}
 
-		const gx = pointer[0] * 18;
-		const gy = pointer[1] * 14;
-
 		if (activeOneShot === 'confused' || mood === 'confused') {
 			c.save();
 			c.translate(cx + gx * 0.3, cy + gy * 0.3);
-			c.shadowColor = accentHex;
-			c.shadowBlur = 18;
-			c.fillStyle = brightHex;
-			c.beginPath();
-			c.ellipse(-36, -12, 20, 26, -0.08, 0, Math.PI * 2);
-			c.fill();
-			c.beginPath();
-			c.ellipse(36, -6, 16, 11, 0.14, 0, Math.PI * 2);
-			c.fill();
-			c.strokeStyle = '#fbbf24';
+			drawDatabaseCore(c, {
+				t,
+				scale: 1.02,
+				tierGap: 27,
+				stagger: 9,
+				orbitSpeed: 0.45,
+				hueMode: 'amber',
+				brokenOrbit: true,
+			});
+			c.font = '800 44px Inter, system-ui, sans-serif';
+			c.fillStyle = '#fde68a';
 			c.shadowColor = '#f59e0b';
-			c.lineWidth = 10;
-			c.lineCap = 'round';
-			c.beginPath();
-			c.moveTo(-26, 36);
-			c.quadraticCurveTo(-8, 22, 8, 38);
-			c.quadraticCurveTo(22, 50, 34, 30);
-			c.stroke();
+			c.shadowBlur = 16;
+			c.textAlign = 'center';
+			c.textBaseline = 'middle';
+			c.fillText('?', 56, -48 + Math.sin(t * 4) * 5);
 			c.restore();
 		} else if (activeOneShot === 'happy' || mood === 'happy') {
 			c.save();
-			c.translate(cx + gx * 0.25, cy + gy * 0.25);
-			c.shadowColor = accentHex;
-			c.shadowBlur = 24;
-			c.strokeStyle = brightHex;
-			c.lineWidth = 14;
-			c.lineCap = 'round';
+			c.translate(cx + gx * 0.2, cy + gy * 0.2);
+			drawDatabaseCore(c, {
+				t,
+				scale: 1.18 + Math.sin(t * 9) * 0.05,
+				bob: -4 + Math.sin(t * 7) * 5,
+				orbitSpeed: 3.0,
+				hueMode: 'emerald',
+			});
+			c.strokeStyle = 'rgba(110, 231, 183, 0.55)';
+			c.lineWidth = 4;
 			c.beginPath();
-			c.arc(-36, 4, 22, Math.PI * 1.12, Math.PI * 1.88);
-			c.stroke();
-			c.beginPath();
-			c.arc(36, 4, 22, Math.PI * 1.12, Math.PI * 1.88);
-			c.stroke();
-			c.lineWidth = 10;
-			c.beginPath();
-			c.arc(0, 22, 28, 0.16 * Math.PI, 0.84 * Math.PI);
+			c.arc(0, 0, 82 + Math.sin(t * 6) * 5, 0, Math.PI * 2);
 			c.stroke();
 			c.restore();
 		} else if (activeOneShot === 'surprise' || mood === 'surprised') {
 			c.save();
 			c.translate(cx, cy);
-			c.shadowColor = accentHex;
-			c.shadowBlur = 26;
-			c.strokeStyle = brightHex;
-			c.lineWidth = 12;
+			drawDatabaseCore(c, { t, scale: 1.24, tierGap: 30, orbitSpeed: 4.2 });
+			c.strokeStyle = '#ffffff';
+			c.lineWidth = 4;
 			c.beginPath();
-			c.arc(-38, -8, 22, 0, Math.PI * 2);
-			c.arc(38, -8, 22, 0, Math.PI * 2);
-			c.stroke();
-			c.beginPath();
-			c.arc(0, 40, 14, 0, Math.PI * 2);
+			c.arc(0, 0, 86, 0, Math.PI * 2);
 			c.stroke();
 			c.restore();
 		} else if (activity === 'working') {
 			c.save();
-			c.translate(cx + 8 + gx * 0.25, cy + gy * 0.25);
-			c.scale(1.18, 1.18);
-			c.shadowColor = accentHex;
-			c.shadowBlur = 22;
-			const bob = Math.sin(t * 4.4) * 4;
-			const rx = 44;
-			const dh = 14;
-			for (let i = 2; i >= 0; i--) {
-				const yy = -28 + i * 26 + bob;
-				const grad = c.createLinearGradient(-rx, yy, rx, yy);
-				grad.addColorStop(0, accentHex);
-				grad.addColorStop(0.5, brightHex);
-				grad.addColorStop(1, '#2dd4bf');
-				c.fillStyle = grad;
-				c.beginPath();
-				c.ellipse(0, yy + 12, rx, dh, 0, 0, Math.PI);
-				c.lineTo(-rx, yy);
-				c.ellipse(0, yy, rx, dh, 0, Math.PI, 0, true);
-				c.closePath();
-				c.fill();
-				c.fillStyle = i === 0 ? '#cffafe' : brightHex;
-				c.beginPath();
-				c.ellipse(0, yy, rx, dh, 0, 0, Math.PI * 2);
-				c.fill();
-			}
-			c.strokeStyle = rgbaStr(accentRgb, 0.95);
-			c.lineWidth = 6.5;
-			c.save();
-			c.rotate(-0.24);
-			c.beginPath();
-			c.ellipse(0, 6, 82, 33, 0, 0.15, Math.PI * 1.72);
-			c.stroke();
-			for (let k = 0; k < 3; k++) {
-				const a = t * 2.7 + k * 2.1;
-				c.fillStyle = k === 0 ? '#ffffff' : brightHex;
-				c.beginPath();
-				c.arc(Math.cos(a) * 82, 6 + Math.sin(a) * 33, k === 0 ? 9 : 6.5, 0, Math.PI * 2);
-				c.fill();
-			}
-			c.restore();
+			c.translate(cx + 4 + gx * 0.25, cy + gy * 0.25);
+			const activeTier = Math.floor(t * 4.5) % 3;
+			drawDatabaseCore(c, {
+				t,
+				scale: 1.18,
+				bob: Math.sin(t * 4.4) * 4,
+				orbitSpeed: 2.9,
+				pulseTier: activeTier,
+			});
 			c.restore();
 		} else if (activity === 'thinking') {
 			c.save();
-			const scanX = -22 + Math.sin(t * 3.8) * 14;
-			const scanY = 18 + Math.sin(t * 1.9) * 5;
-			c.translate(cx + scanX, cy + scanY);
-			c.shadowColor = accentHex;
-			c.shadowBlur = 20;
-			c.strokeStyle = rgbaStr(accentRgb, 0.45);
+			c.translate(cx - 8 + gx * 0.2, cy + 6 + gy * 0.2);
+			const activeTier = Math.floor(t * 2.2) % 3;
+			c.strokeStyle = rgbaStr(accentRgb, 0.42);
 			c.lineWidth = 5;
+			c.lineCap = 'round';
 			c.beginPath();
-			c.arc(0, -14, 62, t * 2.0, t * 2.0 + 2.4);
+			c.arc(0, 0, 84, t * 1.8, t * 1.8 + 2.2);
 			c.stroke();
-			c.fillStyle = brightHex;
+			c.strokeStyle = rgbaStr(accentRgb, 0.28);
 			c.beginPath();
-			c.ellipse(-32, -8, 16, 20, 0.08, 0, Math.PI * 2);
-			c.ellipse(30, -6, 16, 20, 0.08, 0, Math.PI * 2);
-			c.fill();
-			c.fillStyle = '#ffffff';
-			c.beginPath();
-			c.arc(-36, -12, 5, 0, Math.PI * 2);
-			c.arc(26, -10, 5, 0, Math.PI * 2);
-			c.fill();
+			c.arc(0, 0, 94, -t * 1.4, -t * 1.4 + 2.6);
+			c.stroke();
+			drawDatabaseCore(c, {
+				t,
+				scale: 1.0,
+				tierGap: 30,
+				bob: Math.sin(t * 2.2) * 3,
+				orbitSpeed: 1.6,
+				pulseTier: activeTier,
+			});
 			c.restore();
 		} else if (activity === 'searching') {
 			c.save();
-			c.translate(cx + gx * 0.3, cy + gy * 0.3);
+			c.translate(cx + gx * 0.25, cy + gy * 0.25);
+			drawDatabaseCore(c, { t, scale: 0.84, alpha: 0.45, orbitSpeed: 0.8 });
 			c.shadowColor = accentHex;
 			c.shadowBlur = 18;
-			c.strokeStyle = rgbaStr(accentRgb, 0.38);
-			c.lineWidth = 4;
+			c.strokeStyle = rgbaStr(accentRgb, 0.36);
+			c.lineWidth = 3.5;
 			c.beginPath();
-			c.arc(0, 0, 74, 0, Math.PI * 2);
-			c.stroke();
-			c.beginPath();
-			c.arc(0, 0, 44, 0, Math.PI * 2);
+			c.arc(0, 0, 82, 0, Math.PI * 2);
 			c.stroke();
 			const sweep = t * 3.4;
-			c.fillStyle = rgbaStr(accentRgb, 0.32);
+			c.fillStyle = rgbaStr(accentRgb, 0.28);
 			c.beginPath();
 			c.moveTo(0, 0);
-			c.arc(0, 0, 76, sweep - 0.72, sweep);
+			c.arc(0, 0, 82, sweep - 0.72, sweep);
 			c.closePath();
 			c.fill();
 			c.strokeStyle = brightHex;
-			c.lineWidth = 6;
+			c.lineWidth = 5;
 			c.beginPath();
 			c.moveTo(0, 0);
-			c.lineTo(Math.cos(sweep) * 76, Math.sin(sweep) * 76);
+			c.lineTo(Math.cos(sweep) * 82, Math.sin(sweep) * 82);
 			c.stroke();
 			c.restore();
 		} else if (activity === 'done') {
 			c.save();
 			c.translate(cx, cy);
-			const dtS = clamp((t - stateEnteredAt) / 0.42, 0, 1);
-			const pop = 1 + Math.sin(dtS * Math.PI) * 0.14;
+			const dtS = clamp((t - stateEnteredAt) / 0.45, 0, 1);
+			const pop = 1 + Math.sin(dtS * Math.PI) * 0.12;
 			c.scale(pop, pop);
+			drawDatabaseCore(c, { t, scale: 0.92, alpha: 0.28, hueMode: 'emerald', orbitSpeed: 1.2 });
 			c.shadowColor = '#34d399';
 			c.shadowBlur = 26;
-			c.strokeStyle = 'rgba(52, 211, 153, 0.42)';
-			c.lineWidth = 7;
+			c.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+			c.lineWidth = 6.5;
 			c.beginPath();
-			c.arc(0, 0, 76, 0, Math.PI * 2);
+			c.arc(0, 0, 78, 0, Math.PI * 2);
 			c.stroke();
 			c.strokeStyle = '#6ee7b7';
-			c.lineWidth = 17;
+			c.lineWidth = 16;
 			c.lineCap = 'round';
 			c.lineJoin = 'round';
 			c.beginPath();
-			c.moveTo(-38, 4);
-			c.lineTo(-10, 32);
-			c.lineTo(44, -28);
+			c.moveTo(-36, 4);
+			c.lineTo(-10, 30);
+			c.lineTo(42, -26);
 			c.stroke();
 			c.restore();
 		} else if (activity === 'error') {
 			c.save();
 			c.translate(cx, cy);
-			c.shadowColor = '#f43f5e';
-			c.shadowBlur = 24;
-			c.strokeStyle = '#fb7185';
-			c.lineWidth = 14;
-			c.lineCap = 'round';
-			c.beginPath();
-			c.moveTo(-36, -36);
-			c.lineTo(36, 36);
-			c.moveTo(36, -36);
-			c.lineTo(-36, 36);
-			c.stroke();
+			drawDatabaseCore(c, { t, scale: 1.04, stagger: 7, hueMode: 'crimson', orbitSpeed: 0.4, brokenOrbit: true });
 			c.restore();
 		} else if (activity === 'sleeping') {
 			c.save();
-			c.translate(cx, cy + 10 + Math.sin(t * 1.2) * 4);
-			c.shadowColor = accentHex;
-			c.shadowBlur = 12;
-			c.strokeStyle = rgbaStr(accentRgb, 0.62);
-			c.lineWidth = 11;
-			c.lineCap = 'round';
-			c.beginPath();
-			c.arc(-36, -4, 19, 0.15 * Math.PI, 0.85 * Math.PI);
-			c.stroke();
-			c.beginPath();
-			c.arc(36, -4, 19, 0.15 * Math.PI, 0.85 * Math.PI);
-			c.stroke();
+			c.translate(cx, cy + 8 + Math.sin(t * 1.1) * 3);
+			drawDatabaseCore(c, { t, scale: 1.0, alpha: 0.42, wireframe: true, orbitSpeed: 0.22 });
 			c.restore();
 		} else if (pulseEnergy > 0.18) {
 			c.save();
-			c.translate(cx + gx * 0.3, cy + gy * 0.25);
+			c.translate(cx + gx * 0.25, cy + gy * 0.25);
+			drawDatabaseCore(c, { t, scale: 0.96, alpha: 0.38, orbitSpeed: 1.8 });
 			c.shadowColor = accentHex;
-			c.shadowBlur = 22;
-			c.strokeStyle = brightHex;
-			c.lineWidth = 11;
-			c.lineCap = 'round';
-			c.beginPath();
-			c.arc(-36, -28, 17, Math.PI * 1.12, Math.PI * 1.88);
-			c.stroke();
-			c.beginPath();
-			c.arc(36, -28, 17, Math.PI * 1.12, Math.PI * 1.88);
-			c.stroke();
+			c.shadowBlur = 20;
 			for (let i = 0; i < 9; i++) {
 				const dist = Math.abs(i - 4) / 4;
-				const amp = (1 - dist * 0.5) * (16 + 34 * pulseEnergy * (0.5 + 0.5 * Math.sin(t * 12 + i * 1.35)));
+				const amp = (1 - dist * 0.48) * (16 + 44 * pulseEnergy * (0.5 + 0.5 * Math.sin(t * 12 + i * 1.35)));
 				c.fillStyle = i % 2 === 0 ? brightHex : '#2dd4bf';
 				c.beginPath();
-				c.roundRect((i - 4) * 16 - 5, 28 - amp * 0.5, 10, amp, 5);
+				c.roundRect((i - 4) * 16 - 4.5, -amp * 0.5, 9, amp, 4.5);
 				c.fill();
 			}
 			c.restore();
 		} else {
-			const scanX = activity === 'reading' ? Math.sin(t * 5.2) * 24 : gx;
-			const scanY = activity === 'reading' ? 14 + Math.sin(t * 1.8) * 5 : gy;
 			c.save();
-			c.translate(cx + scanX, cy + scanY);
-			c.shadowColor = accentHex;
-			c.shadowBlur = 22;
-			const open = Math.max(0.08, 1 - blinkVal);
-			c.fillStyle = brightHex;
-			c.beginPath();
-			c.ellipse(-36, -4, 17, 25 * open, 0, 0, Math.PI * 2);
-			c.fill();
-			c.beginPath();
-			c.ellipse(36, -4, 17, 25 * open, 0, 0, Math.PI * 2);
-			c.fill();
-			if (open > 0.35) {
-				c.fillStyle = '#ffffff';
-				c.beginPath();
-				c.arc(-30, -13, 5.5, 0, Math.PI * 2);
-				c.arc(42, -13, 5.5, 0, Math.PI * 2);
-				c.fill();
-			}
+			c.translate(cx + gx * 0.65, cy + gy * 0.65);
+			drawDatabaseCore(c, {
+				t,
+				scale: 1.12,
+				bob: Math.sin(t * 1.9) * 3,
+				orbitSpeed: activity === 'reading' ? 1.8 : 0.85,
+				scanLine: activity === 'reading',
+			});
 			c.restore();
 		}
 	};
@@ -733,33 +737,33 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		};
 
 		if (activity === 'thinking') {
-			tgt.torsoRot = -0.09 + Math.sin(t * 1.4) * 0.025;
-			tgt.torsoX = -6;
-			tgt.torsoY = 4;
-			tgt.rArmRot = -0.34 + Math.sin(t * 2.2) * 0.04;
-			tgt.rArmX = 24;
-			tgt.rArmY = -44 + Math.sin(t * 2.2) * 4;
-			tgt.lArmRot = 0.58 + Math.sin(t * 1.2) * 0.04;
-			tgt.lArmX = -8;
-			tgt.lArmY = 34;
+			tgt.torsoRot = -0.07 + Math.sin(t * 1.4) * 0.02;
+			tgt.torsoX = -5;
+			tgt.torsoY = 3;
+			tgt.rArmRot = -0.22 + Math.sin(t * 2.0) * 0.035;
+			tgt.rArmX = 6;
+			tgt.rArmY = -12 + Math.sin(t * 2.0) * 3;
+			tgt.lArmRot = 0.34 + Math.sin(t * 1.2) * 0.03;
+			tgt.lArmX = -4;
+			tgt.lArmY = 8;
 			tgt.holoAlpha = 0.0;
-			tgt.holoScale = 0.18;
-			tgt.holoX = -32;
-			tgt.holoY = 36;
+			tgt.holoScale = 0.2;
+			tgt.holoX = -26;
+			tgt.holoY = 34;
 			tgt.beamAlpha = 0.0;
 		} else if (activity === 'searching') {
-			const sweep = Math.sin(t * 2.2);
-			tgt.torsoRot = sweep * 0.08;
-			tgt.rArmRot = -0.14;
-			tgt.rArmY = -12;
-			tgt.lArmRot = -0.06 + sweep * 0.16;
-			tgt.lArmX = 12 + sweep * 14;
-			tgt.lArmY = -18;
+			const sweep = Math.sin(t * 2.1);
+			tgt.torsoRot = sweep * 0.07;
+			tgt.rArmRot = -0.08;
+			tgt.rArmY = -4;
+			tgt.lArmRot = -0.05 + sweep * 0.14;
+			tgt.lArmX = 4 + sweep * 5;
+			tgt.lArmY = -6;
 			tgt.holoAlpha = 0.92;
 			tgt.holoScale = 0.98;
-			tgt.holoX = sweep * 26;
-			tgt.holoY = -10 + Math.cos(t * 2.2) * 8;
-			tgt.holoRot = sweep * 0.08;
+			tgt.holoX = sweep * 22;
+			tgt.holoY = -8 + Math.cos(t * 2.1) * 7;
+			tgt.holoRot = sweep * 0.07;
 			tgt.beamAlpha = 0.34;
 		} else if (activity === 'working') {
 			const cycle = t * 1.35;
@@ -767,9 +771,9 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			const frac = cycle - Math.floor(cycle);
 			const tapCurve = Math.pow(Math.max(0, Math.sin(frac * Math.PI)), 2.2);
 			const targets = [
-				{ rot: -0.22, x: 8, y: -34, rx: 0.32, ry: 0.28 },
-				{ rot: -0.10, x: 24, y: -22, rx: 0.72, ry: 0.24 },
-				{ rot: 0.06, x: 16, y: 2, rx: 0.68, ry: 0.62 },
+				{ rot: -0.18, x: 4, y: -10, rx: 0.34, ry: 0.32 },
+				{ rot: -0.08, x: 8, y: -6, rx: 0.72, ry: 0.28 },
+				{ rot: 0.04, x: 6, y: 2, rx: 0.68, ry: 0.62 },
 			];
 			const tp = targets[stepIdx];
 			if (frac > 0.42 && frac < 0.56 && lastTapIndex !== Math.floor(cycle)) {
@@ -777,108 +781,108 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 				tapRipples.push({ u: tp.rx, v: tp.ry, born: t });
 				holoRecoilV += 145;
 			}
-			tgt.torsoRot = 0.05 + Math.sin(t * 2.4) * 0.02;
-			tgt.rArmRot = -0.08 + Math.sin(t * 2.0) * 0.03;
-			tgt.rArmY = -8;
-			tgt.lArmRot = tp.rot - tapCurve * 0.09;
-			tgt.lArmX = tp.x + tapCurve * 14;
-			tgt.lArmY = tp.y - tapCurve * 12;
+			tgt.torsoRot = 0.04 + Math.sin(t * 2.4) * 0.018;
+			tgt.rArmRot = -0.06 + Math.sin(t * 2.0) * 0.025;
+			tgt.rArmY = -4;
+			tgt.lArmRot = tp.rot - tapCurve * 0.08;
+			tgt.lArmX = tp.x + tapCurve * 6;
+			tgt.lArmY = tp.y - tapCurve * 5;
 			tgt.holoAlpha = 0.98;
 			tgt.holoScale = 1.02;
 			tgt.holoY = -6 + Math.sin(t * 3.1) * 6;
 			tgt.holoRot = Math.sin(t * 2.1) * 0.035;
 			tgt.beamAlpha = 0.42;
 		} else if (activity === 'reading') {
-			tgt.torsoRot = 0.05;
+			tgt.torsoRot = 0.04;
 			tgt.torsoY = 2;
-			tgt.rArmRot = -0.12;
-			tgt.rArmY = -10;
-			tgt.lArmRot = 0.14;
-			tgt.lArmY = 6;
+			tgt.rArmRot = -0.10;
+			tgt.rArmY = -4;
+			tgt.lArmRot = 0.12;
+			tgt.lArmY = 4;
 			tgt.holoAlpha = 0.42;
 			tgt.holoScale = 0.84;
 			tgt.beamAlpha = 0.12;
 		} else if (activity === 'done') {
 			const dtS = clamp((t - stateEnteredAt) / 0.8, 0, 1);
 			const pop = Math.sin(dtS * Math.PI * 2) * Math.exp(-dtS * 2.8);
-			tgt.torsoY = -10 - pop * 22;
-			tgt.squash = -pop * 0.06;
-			tgt.rArmRot = -0.32 - pop * 0.18;
-			tgt.rArmY = -28 - pop * 18;
-			tgt.lArmRot = -0.44 - pop * 0.22;
-			tgt.lArmX = 12;
-			tgt.lArmY = -42 - pop * 22;
+			tgt.torsoY = -8 - pop * 18;
+			tgt.squash = -pop * 0.05;
+			tgt.rArmRot = -0.20 - pop * 0.12;
+			tgt.rArmY = -8 - pop * 6;
+			tgt.lArmRot = -0.28 - pop * 0.16;
+			tgt.lArmX = 4;
+			tgt.lArmY = -10 - pop * 8;
 			tgt.holoAlpha = 0.96;
 			tgt.holoScale = 1.06 + pop * 0.06;
-			tgt.holoY = -22 - pop * 14;
+			tgt.holoY = -18 - pop * 12;
 			tgt.beamAlpha = 0.48;
 		} else if (activity === 'error') {
 			const shake = Math.sin(t * 22) * Math.exp(-Math.max(0, t - stateEnteredAt) * 2.5);
-			tgt.torsoRot = -0.06 + shake * 0.08;
-			tgt.torsoX = shake * 12;
-			tgt.rArmRot = 0.22;
-			tgt.rArmY = 14;
-			tgt.lArmRot = -0.18;
-			tgt.lArmY = -12;
+			tgt.torsoRot = -0.06 + shake * 0.07;
+			tgt.torsoX = shake * 10;
+			tgt.rArmRot = 0.16;
+			tgt.rArmY = 6;
+			tgt.lArmRot = -0.14;
+			tgt.lArmY = -4;
 			tgt.holoAlpha = 0.45;
-			tgt.holoRot = -0.18;
+			tgt.holoRot = -0.16;
 			tgt.beamAlpha = 0.12;
 		} else if (activity === 'sleeping') {
-			tgt.torsoRot = -0.08;
-			tgt.torsoY = 20 + breath * 5;
-			tgt.squash = 0.035;
-			tgt.rArmRot = 0.46;
-			tgt.rArmX = -10;
-			tgt.rArmY = 44;
-			tgt.lArmRot = 0.72;
-			tgt.lArmX = -14;
-			tgt.lArmY = 54;
+			tgt.torsoRot = -0.06;
+			tgt.torsoY = 16 + breath * 5;
+			tgt.squash = 0.03;
+			tgt.rArmRot = 0.24;
+			tgt.rArmX = -3;
+			tgt.rArmY = 10;
+			tgt.lArmRot = 0.44;
+			tgt.lArmX = -4;
+			tgt.lArmY = 12;
 			tgt.holoAlpha = 0.0;
 			tgt.holoScale = 0.1;
-			tgt.holoY = 46;
+			tgt.holoY = 42;
 			tgt.beamAlpha = 0.0;
 		} else if (pulseEnergy > 0.15) {
 			const g1 = Math.sin(t * 5.6);
 			const g2 = Math.cos(t * 4.0);
-			tgt.torsoRot = 0.04 + g2 * 0.04;
-			tgt.rArmRot = -0.14 + g2 * 0.14 * pulseEnergy;
-			tgt.rArmY = -12 + g2 * 8 * pulseEnergy;
-			tgt.lArmRot = -0.08 + g1 * 0.24 * pulseEnergy;
-			tgt.lArmX = 8 + g1 * 10 * pulseEnergy;
-			tgt.lArmY = -14 + g1 * 12 * pulseEnergy;
+			tgt.torsoRot = 0.035 + g2 * 0.03;
+			tgt.rArmRot = -0.10 + g2 * 0.10 * pulseEnergy;
+			tgt.rArmY = -4 + g2 * 4 * pulseEnergy;
+			tgt.lArmRot = -0.06 + g1 * 0.18 * pulseEnergy;
+			tgt.lArmX = 4 + g1 * 4 * pulseEnergy;
+			tgt.lArmY = -5 + g1 * 5 * pulseEnergy;
 		}
 
 		if (activeOneShot === 'confused' || mood === 'confused') {
-			tgt.torsoRot = -0.16 + Math.sin(t * 2.4) * 0.03;
-			tgt.torsoX = -10;
-			tgt.rArmRot = 0.26;
-			tgt.rArmY = 22;
-			tgt.lArmRot = -0.32 + Math.sin(t * 3.2) * 0.09;
-			tgt.lArmX = -14;
-			tgt.lArmY = -24;
+			tgt.torsoRot = -0.13 + Math.sin(t * 2.4) * 0.025;
+			tgt.torsoX = -8;
+			tgt.rArmRot = 0.16;
+			tgt.rArmY = 6;
+			tgt.lArmRot = -0.22 + Math.sin(t * 3.2) * 0.07;
+			tgt.lArmX = -3;
+			tgt.lArmY = -8;
 			tgt.holoAlpha = 0.78;
 			tgt.holoScale = 0.94;
-			tgt.holoRot = -0.22 + Math.sin(t * 2.6) * 0.05;
-			tgt.holoY = 8;
+			tgt.holoRot = -0.18 + Math.sin(t * 2.6) * 0.05;
+			tgt.holoY = 6;
 			tgt.beamAlpha = 0.22;
 		} else if (activeOneShot === 'happy' || mood === 'happy' || activeOneShot === 'hop') {
 			const hop = Math.sin(oneShotProg * Math.PI * 2) * Math.exp(-oneShotProg * 2.2);
-			tgt.torsoY -= Math.max(0, hop) * 28;
+			tgt.torsoY -= Math.max(0, hop) * 24;
 			tgt.squash -= hop * 0.05;
-			tgt.rArmRot -= 0.24 + Math.max(0, hop) * 0.18;
-			tgt.lArmRot -= 0.36 + Math.max(0, hop) * 0.22;
+			tgt.rArmRot -= 0.16 + Math.max(0, hop) * 0.12;
+			tgt.lArmRot -= 0.24 + Math.max(0, hop) * 0.16;
 		} else if (activeOneShot === 'surprise' || mood === 'surprised') {
 			const pop = Math.sin(oneShotProg * Math.PI) * Math.exp(-oneShotProg * 2.4);
-			tgt.torsoY -= pop * 22;
-			tgt.squash -= pop * 0.06;
-			tgt.rArmRot -= pop * 0.28;
-			tgt.lArmRot -= pop * 0.32;
+			tgt.torsoY -= pop * 20;
+			tgt.squash -= pop * 0.05;
+			tgt.rArmRot -= pop * 0.18;
+			tgt.lArmRot -= pop * 0.22;
 		}
 
 		const colRect = container.getBoundingClientRect();
 		const cvRect = canvas.getBoundingClientRect();
 		const S = Math.max(0.05, (boxH * 0.94) / baseH);
-		const lShCfg = partsCfg.leftArm?.shoulder || { x: 340, y: 354 };
+		const lShCfg = partsCfg.leftArm?.shoulder || { x: 348, y: 356 };
 
 		if (knockActive) {
 			let reach = 0;
@@ -897,23 +901,23 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 				const k = (knockP - 0.66) / 0.34;
 				reach = 1.16 * Math.exp(-k * 5.0) * Math.cos(k * Math.PI * 1.8);
 			}
-			let distCanonical = 128;
+			let distCanonical = 96;
 			const msgEl = resolveBubbleEl(anchors.message);
 			if (msgEl) {
 				const bubR = msgEl.getBoundingClientRect();
 				const scaleScreen = colRect.height / Math.max(1, boxH);
-				const restTipX = colRect.left + (boxW * 0.44 + (lShCfg.x - groundPivot.x + 100) * S) * scaleScreen;
-				const raw = (bubR.left - restTipX + 14) / Math.max(0.04, S * scaleScreen);
-				if (raw > 20 && raw < 360) distCanonical = raw;
+				const restTipX = colRect.left + (boxW * 0.44 + (lShCfg.x - groundPivot.x + 80) * S) * scaleScreen;
+				const raw = (bubR.left - restTipX + 12) / Math.max(0.04, S * scaleScreen);
+				if (raw > 16 && raw < 280) distCanonical = raw;
 			}
-			tgt.torsoRot = 0.11 * reach;
-			tgt.torsoX = Math.min(44, distCanonical * 0.24) * reach;
-			tgt.rArmRot = 0.18 * Math.max(0, reach);
-			tgt.lArmRot = 0.48 * reach;
-			tgt.lArmX = distCanonical * 0.88 * reach;
-			tgt.lArmY = -4 - 12 * Math.max(0, reach);
-			tgt.holoAlpha = 0.10;
-			tgt.holoScale = 0.58;
+			tgt.torsoRot = 0.14 * reach;
+			tgt.torsoX = (distCanonical * 0.86) * reach;
+			tgt.rArmRot = 0.14 * Math.max(0, reach);
+			tgt.lArmRot = 0.32 * reach;
+			tgt.lArmX = 12 * reach;
+			tgt.lArmY = -4 * Math.max(0, reach);
+			tgt.holoAlpha = 0.06;
+			tgt.holoScale = 0.52;
 			tgt.holoY = -48;
 			tgt.beamAlpha = 0.0;
 		}
@@ -1028,6 +1032,15 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		}
 
 		if (lArmImg) {
+			ctx.save();
+			ctx.translate(lShWorld[0] - 4 * S, lShWorld[1] + 2 * S);
+			ctx.rotate(rig.torsoRot - 0.15);
+			ctx.fillStyle = 'rgba(12, 16, 22, 0.78)';
+			ctx.beginPath();
+			ctx.ellipse(0, 0, 14 * S, 32 * S, 0, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.restore();
+
 			ctx.save();
 			ctx.translate(lArmWorldX, lArmWorldY);
 			ctx.rotate(lArmTotalRot);
