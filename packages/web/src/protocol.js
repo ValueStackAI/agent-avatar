@@ -9,9 +9,12 @@ export const AVATAR_CATALOG = [
 	{ id: 'ghost', name: 'Ghost', canEyes: false, canFill: false },
 	{ id: 'halo', name: 'Blue orb', canEyes: true, canFill: false },
 	{ id: 'face', name: 'Colour ring', canEyes: true, canFill: true },
-	{ id: 'image', name: 'Uploaded image', canEyes: false, canFill: false },
-	{ id: 'puppet', name: 'Articulated puppet', canEyes: false, canFill: false },
 ];
+
+const CUSTOM_AVATAR_META = {
+	image: { id: 'image', name: 'Custom image', canEyes: false, canFill: false },
+	puppet: { id: 'puppet', name: 'Custom puppet', canEyes: false, canFill: false },
+};
 
 export const AVATAR_STYLES = [
 	{ id: 'live', name: 'Default' },
@@ -70,8 +73,12 @@ const AFFECT_TO_PLAY = {
 };
 
 export const normalizeDescriptor = (input = {}) => {
-	const meta = AVATAR_CATALOG.find((a) => a.id === input.kind) || AVATAR_CATALOG[0];
-	const style = AVATAR_STYLES.some((s) => s.id === input.style) ? input.style : 'live';
+	const meta =
+		AVATAR_CATALOG.find((a) => a.id === input.kind) ||
+		CUSTOM_AVATAR_META[input.kind] ||
+		AVATAR_CATALOG[0];
+	const isCustom = meta.id === 'image' || meta.id === 'puppet';
+	const style = !isCustom && AVATAR_STYLES.some((s) => s.id === input.style) ? input.style : 'live';
 	const opts = input.options || {};
 	const beh = input.behavior || {};
 	const numOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : fb);
@@ -102,7 +109,10 @@ export const normalizeDescriptor = (input = {}) => {
 
 export const toEngineSpec = (descriptor, env = {}) => {
 	const desc = normalizeDescriptor(descriptor);
-	const meta = AVATAR_CATALOG.find((a) => a.id === desc.kind) || AVATAR_CATALOG[0];
+	const meta =
+		AVATAR_CATALOG.find((a) => a.id === desc.kind) ||
+		CUSTOM_AVATAR_META[desc.kind] ||
+		AVATAR_CATALOG[0];
 	return {
 		name: meta.name,
 		kind: desc.kind,

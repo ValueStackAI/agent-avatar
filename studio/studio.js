@@ -11,21 +11,23 @@ registerAvatarElement();
 const hero = document.getElementById('hero');
 const mirrors = ['sz-80', 'sz-64', 'sz-40'].map((id) => document.getElementById(id));
 const allAvatars = [hero, ...mirrors];
-const statusLine = document.getElementById('status-line');
 const statusMeta = document.getElementById('status-meta');
 const eventLog = document.getElementById('event-log');
 const descriptorJson = document.getElementById('descriptor-json');
 const bubble = document.getElementById('message-bubble');
 const composer = document.getElementById('composer-input');
-const puppetControls = document.getElementById('puppet-controls');
-const inspectLayersBtn = document.getElementById('inspect-layers');
-const imageControls = document.getElementById('image-controls');
-const imageFileInput = document.getElementById('image-file');
-const rigSmartBtn = document.getElementById('rig-smart');
-const rigMeshBtn = document.getElementById('rig-mesh');
-const rigStatus = document.getElementById('rig-status');
-const ingestReport = document.getElementById('ingest-report');
+const customGrid = document.getElementById('custom-grid');
+const customDetails = document.getElementById('custom-details');
+const avatarGrid = document.getElementById('avatar-grid');
+const styleSection = document.getElementById('style-section');
+const styleGrid = document.getElementById('style-grid');
+const behaviourGrid = document.getElementById('behaviour-grid');
+const toggleIngestBtn = document.getElementById('toggle-ingest');
+const ingestBox = document.getElementById('ingest-box');
+const ingestNameInput = document.getElementById('ingest-name');
+const ingestStatus = document.getElementById('ingest-status');
 const dropZone = document.getElementById('drop-zone');
+const imageFileInput = document.getElementById('image-file');
 const themeLightBtn = document.getElementById('theme-light');
 const themeDarkBtn = document.getElementById('theme-dark');
 
@@ -47,42 +49,154 @@ const BEHAVIOURS = [
 	{ id: 'confused', label: 'Confused', kind: 'affect' },
 ];
 
+const customAvatars = [];
 const state = {
-	kind: 'puppet',
+	selectedType: 'custom',
+	selectedCustomId: 'gen',
+	proceduralKind: 'glass',
 	style: 'live',
 	activeBehaviour: 'tools',
-	imageUrl: null,
-	detectedRig: null,
-	useSmartRig: true,
-	puppetRig: null,
 	inspectLayers: false,
 };
 let activeStream = null;
 let typingTimer = 0;
 
-const renderDescriptor = () => {
-	puppetControls.style.display = state.kind === 'puppet' ? 'flex' : 'none';
-	imageControls.style.display = state.kind === 'image' ? 'flex' : 'none';
-	const rig =
-		state.kind === 'image' && state.detectedRig
-			? state.useSmartRig
-				? state.detectedRig
-				: { groundY: state.detectedRig.groundY, accent: state.detectedRig.accent }
-			: null;
-	const desc = normalizeDescriptor({
-		kind: state.kind,
-		style: state.style,
-		imageUrl: state.kind === 'image' ? state.imageUrl : null,
-		imageRig: rig,
-		puppet: state.kind === 'puppet' ? state.puppetRig : null,
-	});
+const currentCustom = () => customAvatars.find((c) => c.id === state.selectedCustomId) || null;
+
+const setActiveBtn = (container, id) => {
+	for (const b of container.querySelectorAll('button')) {
+		b.classList.toggle('active', b.dataset.id === id);
+	}
+};
+
+const renderCustomList = () => {
+	customGrid.innerHTML = '';
+	for (const item of customAvatars) {
+		const b = document.createElement('button');
+		b.type = 'button';
+		b.className = 'btn custom-chip';
+		b.dataset.id = item.id;
+		const thumb = document.createElement('img');
+		thumb.className = 'custom-thumb';
+		thumb.src = item.thumbUrl;
+		thumb.alt = item.name;
+		const nameWrap = document.createElement('div');
+		nameWrap.style.cssText = 'min-width:0;flex:1;display:flex;flex-direction:column';
+		const nameEl = document.createElement('span');
+		nameEl.className = 'custom-name';
+		nameEl.textContent = item.name;
+		const tagEl = document.createElement('span');
+		tagEl.className = 'custom-tag';
+		tagEl.textContent = item.kind === 'puppet' ? '5-layer rig' : 'Single layer';
+		nameWrap.appendChild(nameEl);
+		nameWrap.appendChild(tagEl);
+		b.appendChild(thumb);
+		b.appendChild(nameWrap);
+		b.onclick = () => {
+			state.selectedType = 'custom';
+			state.selectedCustomId = item.id;
+			renderAll();
+		};
+		customGrid.appendChild(b);
+	}
+};
+
+const renderCustomDetails = () => {
+	const item = state.selectedType === 'custom' ? currentCustom() : null;
+	if (!item) {
+		customDetails.style.display = 'none';
+		customDetails.innerHTML = '';
+		return;
+	}
+	customDetails.style.display = 'flex';
+	customDetails.innerHTML = '';
+
+	if (item.kind === 'puppet') {
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		btn.className = `btn${state.inspectLayers ? ' active' : ''}`;
+		btn.textContent = 'Inspect Layers & Joints';
+		btn.onclick = () => {
+			state.inspectLayers = !state.inspectLayers;
+			btn.classList.toggle('active', state.inspectLayers);
+			for (const av of allAvatars) av.setInspectLayers?.(state.inspectLayers);
+		};
+		const card = document.createElement('div');
+		card.className = 'report-card';
+		card.innerHTML = `<b>${item.name}</b> · Articulated puppet<br>Body shell · Visor OLED · Tablet arm · Pointer arm · Floating hologram`;
+		customDetails.appendChild(btn);
+		customDetails.appendChild(card);
+		return;
+	}
+
+	const row = document.createElement('div');
+	row.className = 'grid-2';
+	const smartBtn = document.createElement('button');
+	smartBtn.type = 'button';
+	smartBtn.className = `btn${item.useSmartRig ? ' active' : ''}`;
+	smartBtn.textContent = 'Auto-rig';
+	smartBtn.onclick = () => {
+		item.useSmartRig = true;
+		renderAll();
+	};
+	const meshBtn = document.createElement('button');
+	meshBtn.type = 'button';
+	meshBtn.className = `btn${!item.useSmartRig ? ' active' : ''}`;
+	meshBtn.textContent = 'Mesh only';
+	meshBtn.onclick = () => {
+		item.useSmartRig = false;
+		renderAll();
+	};
+	row.appendChild(smartBtn);
+	row.appendChild(meshBtn);
+	customDetails.appendChild(row);
+
+	if (item.reportHtml) {
+		const card = document.createElement('div');
+		card.className = 'report-card';
+		card.innerHTML = item.reportHtml;
+		customDetails.appendChild(card);
+	}
+};
+
+const renderAll = () => {
+	const isCustom = state.selectedType === 'custom' && !!currentCustom();
+	styleSection.style.display = isCustom ? 'none' : 'block';
+	setActiveBtn(customGrid, isCustom ? state.selectedCustomId : '');
+	setActiveBtn(avatarGrid, isCustom ? '' : state.proceduralKind);
+	setActiveBtn(styleGrid, state.style);
+	renderCustomDetails();
+
+	let desc;
+	if (isCustom) {
+		const item = currentCustom();
+		if (item.kind === 'puppet') {
+			desc = normalizeDescriptor({ kind: 'puppet', puppet: item.puppet });
+			statusMeta.textContent = `${item.name} · articulated 5-layer rig (@agent-avatar/web)`;
+		} else {
+			const rig = item.detectedRig
+				? item.useSmartRig
+					? item.detectedRig
+					: { groundY: item.detectedRig.groundY, accent: item.detectedRig.accent }
+				: null;
+			desc = normalizeDescriptor({ kind: 'image', imageUrl: item.imageUrl, imageRig: rig });
+			statusMeta.textContent = `${item.name} · uploaded image (${item.useSmartRig ? 'auto-rig' : 'mesh only'})`;
+		}
+	} else {
+		desc = normalizeDescriptor({ kind: state.proceduralKind, style: state.style });
+		const meta = AVATAR_CATALOG.find((a) => a.id === state.proceduralKind);
+		statusMeta.textContent = `${meta?.name || state.proceduralKind} · ${state.style} (@agent-avatar/web)`;
+	}
+
 	const previewDesc = desc.imageUrl?.startsWith('data:')
 		? { ...desc, imageUrl: '<uploaded-data-url>' }
 		: desc;
 	descriptorJson.textContent = JSON.stringify(previewDesc, null, 2);
+
 	for (const av of allAvatars) {
 		av.setDescriptor(desc);
 		av.setInspectLayers?.(state.inspectLayers);
+		av.setActivity(state.activeBehaviour);
 	}
 	hero.setAnchors({ message: bubble, composer });
 };
@@ -96,43 +210,36 @@ const appendLog = (ev) => {
 	while (eventLog.children.length > 30) eventLog.lastChild.remove();
 };
 
-const setActiveBtn = (container, id) => {
-	for (const b of container.querySelectorAll('button')) {
-		b.classList.toggle('active', b.dataset.id === id);
-	}
-};
-
-const avatarGrid = document.getElementById('avatar-grid');
 for (const item of AVATAR_CATALOG) {
 	const b = document.createElement('button');
+	b.type = 'button';
 	b.className = 'btn';
 	b.dataset.id = item.id;
 	b.textContent = item.name;
 	b.onclick = () => {
-		state.kind = item.id;
-		setActiveBtn(avatarGrid, item.id);
-		renderDescriptor();
+		state.selectedType = 'procedural';
+		state.proceduralKind = item.id;
+		renderAll();
 	};
 	avatarGrid.appendChild(b);
 }
 
-const styleGrid = document.getElementById('style-grid');
 for (const item of AVATAR_STYLES) {
 	const b = document.createElement('button');
+	b.type = 'button';
 	b.className = 'btn';
 	b.dataset.id = item.id;
 	b.textContent = item.name;
 	b.onclick = () => {
 		state.style = item.id;
-		setActiveBtn(styleGrid, item.id);
-		renderDescriptor();
+		renderAll();
 	};
 	styleGrid.appendChild(b);
 }
 
-const behaviourGrid = document.getElementById('behaviour-grid');
 for (const item of BEHAVIOURS) {
 	const b = document.createElement('button');
+	b.type = 'button';
 	b.className = item.id === 'nudge' ? 'btn accent' : 'btn';
 	b.dataset.id = item.id;
 	b.textContent = item.label;
@@ -151,29 +258,26 @@ for (const item of BEHAVIOURS) {
 	behaviourGrid.appendChild(b);
 }
 
-inspectLayersBtn.onclick = () => {
-	state.inspectLayers = !state.inspectLayers;
-	inspectLayersBtn.classList.toggle('active', state.inspectLayers);
-	for (const av of allAvatars) av.setInspectLayers?.(state.inspectLayers);
+toggleIngestBtn.onclick = () => {
+	const open = !ingestBox.classList.contains('open');
+	ingestBox.classList.toggle('open', open);
+	toggleIngestBtn.textContent = open ? 'Close' : '+ Upload';
 };
 
 const ingestFile = async (file) => {
 	if (!file) return;
-	state.kind = 'image';
-	setActiveBtn(avatarGrid, 'image');
-	rigStatus.textContent = 'Ingesting image: checking alpha, ground line, visor, and props...';
-	ingestReport.style.display = 'none';
+	const fallbackName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Uploaded';
+	const name = ingestNameInput.value.trim() || fallbackName;
+	ingestStatus.textContent = `Ingesting ${name}...`;
 	const reader = new FileReader();
 	reader.onload = async () => {
 		const dataUrl = String(reader.result);
-		state.imageUrl = dataUrl;
 		const img = new Image();
 		await new Promise((resolve) => {
 			img.onload = resolve;
 			img.src = dataUrl;
 		});
 		const rig = await analyzeAvatarImage(img);
-		state.detectedRig = rig;
 
 		const cv = document.createElement('canvas');
 		cv.width = 64;
@@ -181,22 +285,36 @@ const ingestFile = async (file) => {
 		const c2 = cv.getContext('2d', { willReadFrequently: true });
 		c2.drawImage(img, 0, 0, 64, 64);
 		const d = c2.getImageData(0, 0, 64, 64).data;
-		const cornerAlphas = [d[3], d[(63) * 4 + 3], d[(63 * 64) * 4 + 3], d[(64 * 64 - 1) * 4 + 3]];
+		const cornerAlphas = [d[3], d[63 * 4 + 3], d[63 * 64 * 4 + 3], d[(64 * 64 - 1) * 4 + 3]];
 		const hasAlphaCutout = cornerAlphas.some((a) => a < 200);
 
-		const lines = [
-			`<b>Dimensions:</b> ${img.naturalWidth} × ${img.naturalHeight}px`,
-			`<b>Cutout:</b> ${hasAlphaCutout ? 'Transparent PNG/WebP ✓' : 'Solid background (needs cutout in backend ingest)'}`,
-			`<b>Ground anchor:</b> y = ${Math.round((rig.groundY ?? 0.88) * 100)}%`,
-			`<b>Accent color:</b> <span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:${rig.accent || '#22d3ee'};vertical-align:middle;margin-right:4px"></span>${rig.accent || '#22d3ee'}`,
-			`<b>Visor / screen:</b> ${rig.visor ? `Detected (${Math.round(rig.visor.cx * 100)}%, ${Math.round(rig.visor.cy * 100)}%) ✓` : 'None detected (mesh-only face)'}`,
-			`<b>Floating prop:</b> ${rig.holo ? 'Detected ✓' : 'None detected'}`,
-			`<b>Limb separation:</b> Single-layer right now — backend AI decomposition splits arms &amp; held props into a puppet rig (see Articulated puppet).`,
-		];
-		ingestReport.innerHTML = lines.join('<br>');
-		ingestReport.style.display = 'block';
-		rigStatus.textContent = 'Assessment complete — live preview active.';
-		renderDescriptor();
+		const id = `upload-${Date.now()}`;
+		const reportHtml = [
+			`<b>${name}</b> (${img.naturalWidth} × ${img.naturalHeight}px)`,
+			`<b>Cutout:</b> ${hasAlphaCutout ? 'Transparent ✓' : 'Solid bg (needs server cutout)'}`,
+			`<b>Ground:</b> y = ${Math.round((rig.groundY ?? 0.88) * 100)}% · <b>Accent:</b> <span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:${rig.accent || '#22d3ee'};vertical-align:middle;margin-right:4px"></span>${rig.accent || '#22d3ee'}`,
+			`<b>Visor:</b> ${rig.visor ? 'Detected ✓' : 'None'} · <b>Prop:</b> ${rig.holo ? 'Detected ✓' : 'None'}`,
+		].join('<br>');
+
+		customAvatars.push({
+			id,
+			name,
+			kind: 'image',
+			thumbUrl: dataUrl,
+			imageUrl: dataUrl,
+			detectedRig: rig,
+			useSmartRig: true,
+			reportHtml,
+		});
+		ingestNameInput.value = '';
+		imageFileInput.value = '';
+		ingestStatus.textContent = `Added "${name}" to Uploaded Avatars.`;
+		ingestBox.classList.remove('open');
+		toggleIngestBtn.textContent = '+ Upload';
+		state.selectedType = 'custom';
+		state.selectedCustomId = id;
+		renderCustomList();
+		renderAll();
 	};
 	reader.readAsDataURL(file);
 };
@@ -214,20 +332,6 @@ dropZone.addEventListener('drop', (ev) => {
 	dropZone.style.filter = '';
 	ingestFile(ev.dataTransfer?.files?.[0]);
 });
-
-rigSmartBtn.onclick = () => {
-	state.useSmartRig = true;
-	rigSmartBtn.classList.add('active');
-	rigMeshBtn.classList.remove('active');
-	renderDescriptor();
-};
-
-rigMeshBtn.onclick = () => {
-	state.useSmartRig = false;
-	rigMeshBtn.classList.add('active');
-	rigSmartBtn.classList.remove('active');
-	renderDescriptor();
-};
 
 const applyStageTheme = (isLight) => {
 	document.body.classList.toggle('light-stage', isLight);
@@ -305,14 +409,18 @@ composer.addEventListener('input', () => {
 	}, 1100);
 });
 
-setActiveBtn(avatarGrid, state.kind);
-setActiveBtn(styleGrid, state.style);
 setActiveBtn(behaviourGrid, state.activeBehaviour);
 
 fetch('./assets/gen/rig.json')
 	.then((r) => r.json())
 	.then((rig) => {
-		state.puppetRig = rig;
-		renderDescriptor();
-		for (const av of allAvatars) av.setActivity(state.activeBehaviour);
+		customAvatars.push({
+			id: 'gen',
+			name: 'Gen',
+			kind: 'puppet',
+			thumbUrl: './assets/gen/body.webp',
+			puppet: rig,
+		});
+		renderCustomList();
+		renderAll();
 	});

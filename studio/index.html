@@ -31,7 +31,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .panel.right { border-right: 0; border-left: 1px solid var(--border); }
 .brand { display: flex; align-items: center; justify-content: space-between; font-weight: 650; font-size: 15px; }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(34,211,238,0.16); color: #67e8f9; font-weight: 600; }
-.sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.sec-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
@@ -39,6 +40,16 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .btn:hover { border-color: rgba(255,255,255,0.24); }
 .btn.active { border-color: var(--accent); background: rgba(34,211,238,0.16); color: #fff; }
 .btn.accent { background: linear-gradient(180deg, #06b6d4 0%, #0891b2 100%); border-color: rgba(103,232,249,0.4); color: #fff; font-weight: 600; }
+.btn.sm { padding: 4px 8px; font-size: 11px; }
+.custom-chip { display: flex; align-items: center; gap: 7px; text-align: left; padding: 6px 8px; }
+.custom-thumb { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; background: rgba(255,255,255,0.06); flex-shrink: 0; }
+.custom-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.custom-tag { font-size: 10px; color: var(--muted); }
+.ingest-box { display: none; flex-direction: column; gap: 8px; background: #0d1017; border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 8px; }
+.ingest-box.open { display: flex; }
+.text-input { width: 100%; background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; color: var(--text); font: inherit; font-size: 12px; }
+.text-input:focus { outline: none; border-color: var(--accent); }
+.report-card { background: #090b10; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 11px; line-height: 1.5; color: #cbd5e1; }
 .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px; position: relative; background: var(--stage-bg); transition: background 200ms ease; }
 .stage-top { position: absolute; top: 16px; right: 20px; display: flex; gap: 8px; z-index: 20; }
 .hero-row { display: flex; align-items: center; gap: 28px; max-width: 660px; width: 100%; padding: 20px 10px 8px; }
@@ -66,34 +77,42 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 			<span>Agent Avatar Studio</span>
 			<span class="badge">Standalone</span>
 		</div>
+
 		<div>
-			<div class="sec-title">Avatar</div>
+			<div class="sec-head">
+				<span class="sec-title">Uploaded Avatars</span>
+				<button class="btn sm accent" id="toggle-ingest" type="button">+ Upload</button>
+			</div>
+			<div id="custom-grid" class="grid-2"></div>
+			<div id="ingest-box" class="ingest-box">
+				<input id="ingest-name" class="text-input" type="text" placeholder="Avatar name (e.g. Nova)">
+				<label class="btn accent" id="drop-zone" style="padding:10px 8px">
+					Drop or choose PNG / WebP
+					<input id="image-file" type="file" accept="image/png,image/webp,image/jpeg" hidden>
+				</label>
+				<div id="ingest-status" style="font-size:11px;color:var(--muted)">Assesses cutout, ground line, accent, visor, and props on upload.</div>
+			</div>
+			<div id="custom-details" style="display:none;flex-direction:column;gap:8px;margin-top:10px"></div>
+		</div>
+
+		<div>
+			<div class="sec-head">
+				<span class="sec-title">Procedural Avatars</span>
+			</div>
 			<div id="avatar-grid" class="grid-2"></div>
 		</div>
-		<div id="puppet-controls" style="display:none;flex-direction:column;gap:8px">
-			<div class="sec-title">Articulated Puppet</div>
-			<button class="btn" id="inspect-layers" type="button">Inspect Layers &amp; Joints</button>
-			<div style="font-size:11px;color:var(--muted)">5 layers (body shell, visor OLED, right tablet arm, left pointer arm, floating hologram). Try Thinking, Tools, Sleep, and Nudge.</div>
-		</div>
-		<div id="image-controls" style="display:none;flex-direction:column;gap:8px">
-			<div class="sec-title">Image Ingest &amp; Assessment</div>
-			<label class="btn accent" id="drop-zone" style="padding:12px 8px">
-				Drop or choose PNG / WebP
-				<input id="image-file" type="file" accept="image/png,image/webp,image/jpeg" hidden>
-			</label>
-			<div class="grid-2">
-				<button class="btn active" id="rig-smart" type="button">Auto-rig</button>
-				<button class="btn" id="rig-mesh" type="button">Mesh only</button>
+
+		<div id="style-section">
+			<div class="sec-head">
+				<span class="sec-title">Style</span>
 			</div>
-			<div id="rig-status" style="font-size:11px;color:var(--muted);line-height:1.45">Drop any agent image to assess transparency, ground anchor, accent color, visor/face zone, and floating props.</div>
-			<div id="ingest-report" style="display:none;background:#090b10;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.5;color:#cbd5e1"></div>
-		</div>
-		<div>
-			<div class="sec-title">Style</div>
 			<div id="style-grid" class="grid-4"></div>
 		</div>
+
 		<div>
-			<div class="sec-title">Behaviours</div>
+			<div class="sec-head">
+				<span class="sec-title">Behaviours</span>
+			</div>
 			<div id="behaviour-grid" class="grid-3"></div>
 		</div>
 	</aside>
@@ -109,7 +128,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 			</div>
 			<div class="stage-card" id="message-bubble" data-message-branding="studio">
 				<div class="bubble" id="status-line">I checked 42 pipeline specs and caught 3 schema drifts before tomorrow's deploy. Click Nudge to watch the hand knock on this bubble.</div>
-				<div class="bubble-meta" id="status-meta">Articulated puppet · @agent-avatar/web (zero EchoAI / zero Convex)</div>
+				<div class="bubble-meta" id="status-meta">Gen · articulated 5-layer rig (@agent-avatar/web)</div>
 			</div>
 		</div>
 		<div class="sizes">
@@ -124,7 +143,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 	<aside class="panel right">
 		<div>
-			<div class="sec-title">Live AG-UI Stream</div>
+			<div class="sec-head"><span class="sec-title">Live AG-UI Stream</span></div>
 			<div class="grid-3">
 				<button class="btn" id="play-turn" type="button">Full Turn</button>
 				<button class="btn" id="play-wait" type="button">Wait + Nudge</button>
@@ -132,11 +151,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 			</div>
 		</div>
 		<div style="display:flex;flex-direction:column;flex:1;min-height:0">
-			<div class="sec-title">AG-UI Event Stream</div>
+			<div class="sec-head"><span class="sec-title">AG-UI Event Stream</span></div>
 			<div class="log" id="event-log"></div>
 		</div>
 		<div>
-			<div class="sec-title">Portable Descriptor JSON</div>
+			<div class="sec-head"><span class="sec-title">Portable Descriptor JSON</span></div>
 			<pre class="code" id="descriptor-json"></pre>
 		</div>
 	</aside>
