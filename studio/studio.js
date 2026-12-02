@@ -40,7 +40,10 @@ const onboardSub = document.getElementById('onboard-sub');
 const bannerKeyBtn = document.getElementById('banner-key-btn');
 const reanalyzeBtn = document.getElementById('reanalyze-btn');
 const bdPartsList = document.getElementById('bd-parts-list');
+const bdPartsCount = document.getElementById('bd-parts-count');
 const bdArtifactsList = document.getElementById('bd-artifacts-list');
+const bdArtifactsCount = document.getElementById('bd-artifacts-count');
+const toggleBoxesBtn = document.getElementById('toggle-boxes-btn');
 const bdCol4Step = document.getElementById('bd-col4-step');
 const bdCol4Title = document.getElementById('bd-col4-title');
 const faceChooser = document.getElementById('face-chooser');
@@ -143,16 +146,59 @@ const FACE_MODES = [
 ];
 
 const GEN_CHARACTER_PARTS = [
-	{ id: 'body', label: 'Torso & Legs', animation: 'Breathing, lean, posture', thumb: './assets/gen/body.webp', bbox: { x: 0.18, y: 0.08, w: 0.56, h: 0.86 } },
-	{ id: 'face', label: 'Visor / Face', animation: 'Animatable head aperture', thumb: './assets/gen/visor-aperture.webp', bbox: { x: 0.30, y: 0.17, w: 0.28, h: 0.19 } },
-	{ id: 'rightArm', label: 'Right Arm', animation: 'Holds clipboard / tablet', thumb: './assets/gen/right-arm.webp', bbox: { x: 0.08, y: 0.35, w: 0.32, h: 0.26 } },
-	{ id: 'leftArm', label: 'Left Arm', animation: 'Taps screen & knocks bubble', thumb: './assets/gen/left-arm.webp', bbox: { x: 0.63, y: 0.32, w: 0.30, h: 0.23 } },
+	{ id: 'head', toggleKey: 'body', role: 'head', label: 'Head & Helmet', animation: 'Gaze tilt, nod & breathing poise', thumb: './assets/gen/body.webp', bbox: { x: 0.23, y: 0.06, w: 0.42, h: 0.30 }, pivot: { x: 0.44, y: 0.34 } },
+	{ id: 'face', toggleKey: 'face', role: 'visor', label: 'Visor / Face', animation: 'Animatable head aperture', thumb: './assets/gen/visor-aperture.webp', bbox: { x: 0.30, y: 0.16, w: 0.28, h: 0.18 }, pivot: { x: 0.44, y: 0.25 } },
+	{ id: 'body', toggleKey: 'body', role: 'torso', label: 'Torso / Jacket', animation: 'Breathing chest & posture lean', thumb: './assets/gen/body.webp', bbox: { x: 0.24, y: 0.34, w: 0.40, h: 0.30 }, pivot: { x: 0.44, y: 0.49 } },
+	{ id: 'rightArm', toggleKey: 'rightArm', role: 'arm_left', label: 'Right Arm & Hand', animation: 'Holds tablet, lifts on Think', thumb: './assets/gen/right-arm.webp', bbox: { x: 0.10, y: 0.35, w: 0.26, h: 0.26 }, pivot: { x: 0.30, y: 0.41 } },
+	{ id: 'leftArm', toggleKey: 'leftArm', role: 'arm_right', label: 'Left Arm & Hand', animation: 'Taps screen & knocks bubble', thumb: './assets/gen/left-arm.webp', bbox: { x: 0.58, y: 0.33, w: 0.26, h: 0.24 }, pivot: { x: 0.62, y: 0.41 } },
+	{ id: 'legs', toggleKey: 'body', role: 'leg_left', label: 'Legs & Boots', animation: 'Grounded stance & hop on Done', thumb: './assets/gen/body.webp', bbox: { x: 0.20, y: 0.63, w: 0.48, h: 0.32 }, pivot: { x: 0.44, y: 0.92 } },
 ];
 
 const GEN_ARTIFACTS = [
-	{ id: 'holo', label: 'Floating Screen', animation: 'Projects on Tools, off on Sleep', thumb: './assets/gen/holo.webp', toggleable: true, bbox: { x: 0.69, y: 0.18, w: 0.30, h: 0.24 } },
-	{ id: 'rightArm', label: 'Tablet / Clipboard', animation: 'Held in right hand, lifts on Think', thumb: './assets/gen/right-arm.webp', toggleable: false, bbox: { x: 0.16, y: 0.36, w: 0.24, h: 0.23 } },
+	{ id: 'holo', toggleKey: 'holo', role: 'floating_prop', label: 'Floating Screen', animation: 'Projects on Tools, off on Sleep', thumb: './assets/gen/holo.webp', toggleable: true, bbox: { x: 0.69, y: 0.18, w: 0.30, h: 0.24 } },
+	{ id: 'tablet', toggleKey: 'rightArm', role: 'held_prop', label: 'Tablet / Clipboard', animation: 'Held in right hand, lifts on Think', thumb: './assets/gen/right-arm.webp', toggleable: false, bbox: { x: 0.16, y: 0.36, w: 0.22, h: 0.22 } },
 ];
+
+const roleGroupClass = (role, isArtifact) => {
+	if (isArtifact) return 'artifact';
+	if (role === 'torso') return 'grp-torso';
+	if (role === 'arm_left' || role === 'arm_right' || role === 'hand_left' || role === 'hand_right' || role === 'hands_typing') {
+		return 'grp-limb';
+	}
+	if (role === 'leg_left' || role === 'leg_right' || role === 'foot_left' || role === 'foot_right') {
+		return 'grp-lower';
+	}
+	return '';
+};
+
+const shortRoleLabel = (role) => {
+	const map = {
+		head: 'head',
+		face: 'face',
+		visor: 'visor',
+		hair: 'hair',
+		torso: 'body',
+		arm_left: 'arm',
+		arm_right: 'arm',
+		hand_left: 'hand',
+		hand_right: 'hand',
+		hands_typing: 'hands',
+		leg_left: 'leg',
+		leg_right: 'leg',
+		foot_left: 'foot',
+		foot_right: 'foot',
+		monitor_screen: 'screen',
+		held_prop: 'held',
+		floating_prop: 'holo',
+		coffee_steam: 'mug',
+		desk_lamp: 'lamp',
+		desk_surface: 'desk',
+		chair: 'chair',
+		plant: 'plant',
+		desk_prop: 'prop',
+	};
+	return map[role] || 'part';
+};
 
 const DEFAULT_FRAMING = () => ({
 	shape: 'circle',
@@ -264,6 +310,7 @@ const state = {
 	style: 'live',
 	activeBehaviour: 'idle',
 	inspectLayers: false,
+	showBoxes: true,
 	highlightedBoxId: null,
 	proceduralFraming: DEFAULT_FRAMING(),
 };
@@ -370,8 +417,15 @@ const triggerBehaviour = (id) => {
 	}
 };
 
+toggleBoxesBtn.onclick = () => {
+	state.showBoxes = !state.showBoxes;
+	toggleBoxesBtn.textContent = state.showBoxes ? 'Boxes: On' : 'Boxes: Off';
+	calloutLayer.classList.toggle('hidden-boxes', !state.showBoxes);
+};
+
 const renderCallouts = (item) => {
 	calloutLayer.innerHTML = '';
+	calloutLayer.classList.toggle('hidden-boxes', !state.showBoxes);
 	if (!item || item.isOnboarding) return;
 	const entries = [
 		...(item.parts || []).map((p) => ({ ...p, isArtifact: false })),
@@ -379,8 +433,9 @@ const renderCallouts = (item) => {
 	];
 	for (const entry of entries) {
 		if (!entry.bbox) continue;
+		const grp = roleGroupClass(entry.role, entry.isArtifact);
 		const box = document.createElement('div');
-		box.className = `callout-box${entry.isArtifact ? ' artifact' : ''}${state.highlightedBoxId === entry.id ? ' highlight' : ''}`;
+		box.className = `callout-box${grp ? ` ${grp}` : ''}${state.highlightedBoxId === entry.id ? ' highlight' : ''}`;
 		box.dataset.id = entry.id;
 		box.style.left = `${(entry.bbox.x * 100).toFixed(2)}%`;
 		box.style.top = `${(entry.bbox.y * 100).toFixed(2)}%`;
@@ -391,12 +446,25 @@ const renderCallouts = (item) => {
 		tag.textContent = entry.label;
 		box.appendChild(tag);
 		calloutLayer.appendChild(box);
+		if (entry.pivot && !entry.isArtifact) {
+			const dot = document.createElement('div');
+			dot.className = `pivot-dot${state.highlightedBoxId === entry.id ? ' highlight' : ''}`;
+			dot.dataset.id = entry.id;
+			dot.style.left = `${(entry.pivot.x * 100).toFixed(2)}%`;
+			dot.style.top = `${(entry.pivot.y * 100).toFixed(2)}%`;
+			calloutLayer.appendChild(dot);
+		}
 	}
 };
 
 const highlightCallout = (id) => {
 	state.highlightedBoxId = id;
 	for (const el of calloutLayer.querySelectorAll('.callout-box')) {
+		const isMatch = el.dataset.id === id;
+		el.classList.toggle('highlight', isMatch);
+		el.classList.toggle('dimmed', Boolean(id) && !isMatch);
+	}
+	for (const el of calloutLayer.querySelectorAll('.pivot-dot')) {
 		el.classList.toggle('highlight', el.dataset.id === id);
 	}
 };
@@ -548,7 +616,8 @@ const renderBreakdownPanel = () => {
 				? 'Key saved — click Re-analyze with Gemini to run full Vision onboarding.'
 				: 'Paste your Gemini API key once (stored locally in your browser) to enable Vision onboarding.';
 		bannerKeyBtn.style.display = hasKey ? 'none' : 'inline-block';
-		reanalyzeBtn.style.display = hasKey ? 'inline-block' : 'none';
+		reanalyzeBtn.style.display = 'inline-block';
+		reanalyzeBtn.textContent = hasKey ? 'Re-analyze with Gemini' : 'Re-run Local Scan';
 		reanalyzeBtn.onclick = () => runImageOnboarding(item);
 	} else {
 		onboardBanner.classList.remove('visible');
@@ -556,15 +625,19 @@ const renderBreakdownPanel = () => {
 
 	renderCallouts(item);
 
+	const partsArr = item.parts || [];
+	bdPartsCount.textContent = `${partsArr.length} parts`;
 	bdPartsList.innerHTML = '';
-	for (const p of item.parts || []) {
-		const active = item.enabledParts?.[p.id] !== false;
+	for (const p of partsArr) {
+		const tKey = p.toggleKey || p.id;
+		const active = item.enabledParts?.[tKey] !== false;
+		const grp = roleGroupClass(p.role, false);
 		const tile = document.createElement('div');
 		tile.className = `part-tile${active ? '' : ' off'}`;
 		tile.innerHTML = `
 			<img class="part-thumb${item.kind === 'puppet' ? ' contain' : ''}" src="${p.thumb || item.thumbUrl}" alt="${p.label}">
 			<div class="part-meta">
-				<div class="part-name">${p.label}</div>
+				<div class="part-name">${p.label}<span class="part-role-tag${grp ? ` ${grp}` : ''}">${shortRoleLabel(p.role)}</span></div>
 				<div class="part-role">${p.animation || p.role}</div>
 			</div>
 			<span class="pill-toggle">${active ? 'ON' : 'OFF'}</span>
@@ -572,7 +645,7 @@ const renderBreakdownPanel = () => {
 		tile.onmouseenter = () => highlightCallout(p.id);
 		tile.onmouseleave = () => highlightCallout(null);
 		tile.onclick = () => {
-			item.enabledParts = { ...(item.enabledParts || {}), [p.id]: !active };
+			item.enabledParts = { ...(item.enabledParts || {}), [tKey]: !active };
 			applyLiveOptions();
 			renderBreakdownPanel();
 		};
@@ -581,18 +654,20 @@ const renderBreakdownPanel = () => {
 
 	bdArtifactsList.innerHTML = '';
 	const arts = item.artifacts || [];
+	bdArtifactsCount.textContent = `${arts.length} props`;
 	if (!arts.length) {
-		bdArtifactsList.innerHTML = '<div class="empty-note">No separate artifacts detected yet. Add a BYO Gemini key and click <b>Re-analyze with Gemini</b> to detect desks, screens, coffee mugs, lamps, or held props.</div>';
+		bdArtifactsList.innerHTML = '<div class="empty-note">No separate artifacts detected yet. Add a BYO Gemini key and click <b>Re-analyze with Gemini</b> to detect desks, chairs, screens, coffee mugs, lamps, plants, or held props.</div>';
 	} else {
 		for (const a of arts) {
 			const toggleable = a.toggleable !== false;
-			const active = item.enabledParts?.[a.id] !== false;
+			const tKey = a.toggleKey || a.id;
+			const active = item.enabledParts?.[tKey] !== false;
 			const tile = document.createElement('div');
 			tile.className = `part-tile${active ? '' : ' off'}`;
 			tile.innerHTML = `
 				<img class="part-thumb${item.kind === 'puppet' ? ' contain' : ''}" src="${a.thumb || item.thumbUrl}" alt="${a.label}">
 				<div class="part-meta">
-					<div class="part-name">${a.label}</div>
+					<div class="part-name">${a.label}<span class="part-role-tag artifact">${shortRoleLabel(a.role)}</span></div>
 					<div class="part-role">${a.animation || a.role}</div>
 				</div>
 				<span class="pill-toggle">${toggleable ? (active ? 'ON' : 'OFF') : 'HELD'}</span>
@@ -601,7 +676,7 @@ const renderBreakdownPanel = () => {
 			tile.onmouseleave = () => highlightCallout(null);
 			if (toggleable) {
 				tile.onclick = () => {
-					item.enabledParts = { ...(item.enabledParts || {}), [a.id]: !active };
+					item.enabledParts = { ...(item.enabledParts || {}), [tKey]: !active };
 					applyLiveOptions();
 					renderBreakdownPanel();
 				};
@@ -1155,6 +1230,11 @@ fetch('./assets/gen/rig.json')
 		});
 		for (const saved of loadStoredUploads()) {
 			customAvatars.push(saved);
+		}
+		const selParam = new URLSearchParams(location.search).get('avatar');
+		if (selParam && customAvatars.some((c) => c.id === selParam)) {
+			state.selectedType = 'custom';
+			state.selectedCustomId = selParam;
 		}
 		renderCustomList();
 		renderAll();

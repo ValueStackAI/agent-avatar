@@ -326,11 +326,40 @@ const VS_SRC = `
 	uniform vec4 uHoloRect;
 	uniform float uHasHead;
 	uniform vec4 uHeadRect;
+	uniform vec2 uHeadPivot;
+	uniform float uHasLeftArm;
+	uniform vec4 uLeftArmRect;
+	uniform vec2 uLeftArmPivot;
+	uniform vec3 uLeftArmMotion;
+	uniform float uHasRightArm;
+	uniform vec4 uRightArmRect;
+	uniform vec2 uRightArmPivot;
+	uniform vec3 uRightArmMotion;
+	uniform float uHasLegs;
+	uniform vec4 uLegsRect;
+	uniform vec2 uLegsMotion;
+	uniform float uHasHair;
+	uniform vec4 uHairRect;
+	uniform float uHairSway;
 	uniform float uHasHands;
 	uniform vec4 uHandsRect;
 	uniform float uTypingPulse;
 	uniform float uIsSeated;
 	uniform vec2 uGaze;
+
+	float rectWeight(vec2 uv, vec4 r, float feather) {
+		return smoothstep(r.x - feather, r.x + feather * 0.7, uv.x)
+			* (1.0 - smoothstep(r.x + r.z - feather * 0.7, r.x + r.z + feather, uv.x))
+			* smoothstep(r.y - feather, r.y + feather * 0.7, uv.y)
+			* (1.0 - smoothstep(r.y + r.w - feather * 0.7, r.y + r.w + feather, uv.y));
+	}
+
+	vec2 rotAround(vec2 pt, vec2 piv, float ang) {
+		vec2 d = pt - piv;
+		float c = cos(ang);
+		float s = sin(ang);
+		return piv + vec2(d.x * c + d.y * s, -d.x * s + d.y * c);
+	}
 
 	void main() {
 		vUv = aUv;
@@ -342,18 +371,15 @@ const VS_SRC = `
 			? (1.0 - smoothstep(max(0.28, gY - 0.24), gY, v)) * 0.58
 			: (1.0 - smoothstep(gY - 0.34, gY, v));
 		float upper = uHasHead > 0.5
-			? smoothstep(uHeadRect.x - 0.06, uHeadRect.x + 0.04, u)
-				* (1.0 - smoothstep(uHeadRect.x + uHeadRect.z - 0.04, uHeadRect.x + uHeadRect.z + 0.06, u))
-				* smoothstep(uHeadRect.y - 0.06, uHeadRect.y + 0.04, v)
-				* (1.0 - smoothstep(uHeadRect.y + uHeadRect.w - 0.04, uHeadRect.y + uHeadRect.w + 0.06, v))
+			? rectWeight(aUv, uHeadRect, 0.05)
 			: (1.0 - smoothstep(0.14, 0.56, v));
 		float chest = smoothstep(0.18, 0.40, v) * (1.0 - smoothstep(0.54, max(0.58, gY - 0.06), v));
 
-		float handsW = uHasHands
-			* smoothstep(uHandsRect.x - 0.04, uHandsRect.x + 0.03, u)
-			* (1.0 - smoothstep(uHandsRect.x + uHandsRect.z - 0.03, uHandsRect.x + uHandsRect.z + 0.04, u))
-			* smoothstep(uHandsRect.y - 0.04, uHandsRect.y + 0.03, v)
-			* (1.0 - smoothstep(uHandsRect.y + uHandsRect.w - 0.03, uHandsRect.y + uHandsRect.w + 0.04, v));
+		float handsW = uHasHands * rectWeight(aUv, uHandsRect, 0.035);
+		float lArmW = uHasLeftArm * rectWeight(aUv, uLeftArmRect, 0.04);
+		float rArmW = uHasRightArm * rectWeight(aUv, uRightArmRect, 0.04);
+		float legsW = uHasLegs * rectWeight(aUv, uLegsRect, 0.04);
+		float hairW = uHasHair * rectWeight(aUv, uHairRect, 0.045);
 
 		float holoW = uHasHolo
 			* smoothstep(uHoloRect.x - 0.02, uHoloRect.x + 0.03, u)
@@ -378,28 +404,43 @@ const VS_SRC = `
 
 		float bodyAngle = (uBendX * 0.14) * spine;
 		vec2 pivot = vec2(0.0, 0.5 - gY);
-		vec2 rel = p - pivot;
-		float ca = cos(bodyAngle);
-		float sa = sin(bodyAngle);
-		p = pivot + vec2(rel.x * ca + rel.y * sa, -rel.x * sa + rel.y * ca);
+		p = rotAround(p, pivot, bodyAngle);
 
 		if (uHasHead > 0.5) {
-			vec2 hp = vec2((uHeadRect.x + uHeadRect.z * 0.5 - 0.5) * uImgAspect, 0.5 - (uHeadRect.y + uHeadRect.w * 0.85));
+			vec2 hp = vec2((uHeadPivot.x - 0.5) * uImgAspect, 0.5 - uHeadPivot.y);
 			float ha = (uHeadTilt * 0.22 + uGaze.x * 0.08) * upper;
-			vec2 hrel = p - hp;
-			float hca = cos(ha);
-			float hsa = sin(ha);
-			p = hp + vec2(hrel.x * hca + hrel.y * hsa, -hrel.x * hsa + hrel.y * hca);
+			p = rotAround(p, hp, ha);
 			p.x += uGaze.x * 0.022 * upper;
 			p.y += (uBendY * 0.032 - uGaze.y * 0.018) * upper;
 		} else {
 			float ha = (uHeadTilt * 0.22 * upper) * spine;
-			vec2 hrel = p - pivot;
-			float hca = cos(ha);
-			float hsa = sin(ha);
-			p = pivot + vec2(hrel.x * hca + hrel.y * hsa, -hrel.x * hsa + hrel.y * hca);
+			p = rotAround(p, pivot, ha);
 			p.x += (uBendX * 0.045 + uGaze.x * 0.028 * upper) * spine;
 			p.y += (uBendY * 0.045 - uGaze.y * 0.020 * upper) * spine;
+		}
+
+		if (uHasLeftArm > 0.5 && lArmW > 0.005) {
+			vec2 lap = vec2((uLeftArmPivot.x - 0.5) * uImgAspect, 0.5 - uLeftArmPivot.y);
+			p = rotAround(p, lap, uLeftArmMotion.x * lArmW);
+			p.x += uLeftArmMotion.y * lArmW;
+			p.y += uLeftArmMotion.z * lArmW;
+		}
+
+		if (uHasRightArm > 0.5 && rArmW > 0.005) {
+			vec2 rap = vec2((uRightArmPivot.x - 0.5) * uImgAspect, 0.5 - uRightArmPivot.y);
+			p = rotAround(p, rap, uRightArmMotion.x * rArmW);
+			p.x += uRightArmMotion.y * rArmW;
+			p.y += uRightArmMotion.z * rArmW;
+		}
+
+		if (uHasLegs > 0.5 && legsW > 0.005) {
+			float footLock = smoothstep(gY - 0.14, gY, v);
+			p.x += uLegsMotion.x * legsW * (1.0 - footLock * 0.75);
+			p.y += uLegsMotion.y * legsW * (0.4 + 0.6 * (1.0 - footLock));
+		}
+
+		if (uHasHair > 0.5 && hairW > 0.005) {
+			p.x += uHairSway * hairW;
 		}
 
 		p.y += handsW * (uTypingPulse * 0.018);
@@ -707,8 +748,8 @@ export const createImageEntity = (container, spec, options = {}) => {
 		gl.useProgram(prog);
 		glProgram = prog;
 
-		const cols = 20;
-		const rows = 30;
+		const cols = 24;
+		const rows = 36;
 		const verts = [];
 		const idx = [];
 		for (let y = 0; y <= rows; y++) {
@@ -774,6 +815,21 @@ export const createImageEntity = (container, spec, options = {}) => {
 			holoRect: U('uHoloRect'),
 			hasHead: U('uHasHead'),
 			headRect: U('uHeadRect'),
+			headPivot: U('uHeadPivot'),
+			hasLeftArm: U('uHasLeftArm'),
+			leftArmRect: U('uLeftArmRect'),
+			leftArmPivot: U('uLeftArmPivot'),
+			leftArmMotion: U('uLeftArmMotion'),
+			hasRightArm: U('uHasRightArm'),
+			rightArmRect: U('uRightArmRect'),
+			rightArmPivot: U('uRightArmPivot'),
+			rightArmMotion: U('uRightArmMotion'),
+			hasLegs: U('uHasLegs'),
+			legsRect: U('uLegsRect'),
+			legsMotion: U('uLegsMotion'),
+			hasHair: U('uHasHair'),
+			hairRect: U('uHairRect'),
+			hairSway: U('uHairSway'),
 			hasHands: U('uHasHands'),
 			handsRect: U('uHandsRect'),
 			typingPulse: U('uTypingPulse'),
@@ -1692,8 +1748,33 @@ export const createImageEntity = (container, spec, options = {}) => {
 			const centerX = place.centerX;
 			const centerY = place.centerY;
 
-			const headPart = findPart('head');
-			const handsPart = findPart('hands_typing') || findPart('arm_left') || findPart('arm_right');
+			const unionBoxes = (items) => {
+				const valid = items.filter((p) => p?.bbox);
+				if (!valid.length) return null;
+				let x0 = 1;
+				let y0 = 1;
+				let x1 = 0;
+				let y1 = 0;
+				for (const p of valid) {
+					x0 = Math.min(x0, p.bbox.x);
+					y0 = Math.min(y0, p.bbox.y);
+					x1 = Math.max(x1, p.bbox.x + p.bbox.w);
+					y1 = Math.max(y1, p.bbox.y + p.bbox.h);
+				}
+				return { x: x0, y: y0, w: Math.max(0.02, x1 - x0), h: Math.max(0.02, y1 - y0) };
+			};
+
+			const headPart = findPart('head') || findPart('face');
+			const hairPart = findPart('hair') || findArtifacts('plant')[0];
+			const armLeftPart = findPart('arm_left');
+			const handLeftPart = findPart('hand_left');
+			const armRightPart = findPart('arm_right');
+			const handRightPart = findPart('hand_right');
+			const typingPart = findPart('hands_typing');
+			const legParts = ['leg_left', 'leg_right', 'foot_left', 'foot_right'].map(findPart).filter(Boolean);
+			const leftLimbBox = unionBoxes([armLeftPart, handLeftPart]);
+			const rightLimbBox = unionBoxes([armRightPart, handRightPart]);
+			const legsBox = unionBoxes(legParts);
 			const holoArt = findArtifacts('floating_prop')[0];
 			const activeHolo = holoArt ? holoArt.bbox : rig.holo && isPartOn({ id: 'floating-prop' }) ? rig.holo : null;
 			const visorPart = Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === 'visor') : null;
@@ -1725,19 +1806,98 @@ export const createImageEntity = (container, spec, options = {}) => {
 			gl.uniform1f(uLoc.hasHead, headPart ? 1.0 : 0.0);
 			if (headPart) {
 				gl.uniform4f(uLoc.headRect, headPart.bbox.x, headPart.bbox.y, headPart.bbox.w, headPart.bbox.h);
+				const hp = headPart.pivot || { x: headPart.bbox.x + headPart.bbox.w * 0.5, y: headPart.bbox.y + headPart.bbox.h * 0.88 };
+				gl.uniform2f(uLoc.headPivot, hp.x, hp.y);
 			} else {
 				gl.uniform4f(uLoc.headRect, 2.0, 2.0, 0.01, 0.01);
+				gl.uniform2f(uLoc.headPivot, 0.5, 0.35);
 			}
-			gl.uniform1f(uLoc.hasHands, handsPart ? 1.0 : 0.0);
-			if (handsPart) {
-				gl.uniform4f(uLoc.handsRect, handsPart.bbox.x, handsPart.bbox.y, handsPart.bbox.w, handsPart.bbox.h);
+
+			const isWork = activity === 'working';
+			const isThink = activity === 'thinking';
+			const isDone = activity === 'done';
+			const isSleep = activity === 'sleeping';
+			const isNudge = activity === 'nudge';
+
+			gl.uniform1f(uLoc.hasLeftArm, leftLimbBox ? 1.0 : 0.0);
+			if (leftLimbBox) {
+				gl.uniform4f(uLoc.leftArmRect, leftLimbBox.x, leftLimbBox.y, leftLimbBox.w, leftLimbBox.h);
+				const lp = armLeftPart?.pivot || handLeftPart?.pivot || { x: leftLimbBox.x + leftLimbBox.w * 0.8, y: leftLimbBox.y + leftLimbBox.h * 0.2 };
+				gl.uniform2f(uLoc.leftArmPivot, lp.x, lp.y);
+				const lRot = reducedMotion
+					? 0
+					: isThink
+						? -0.14 + Math.sin(t * 1.9) * 0.03
+						: isWork
+							? Math.sin(t * 5.2) * 0.11
+							: isDone
+								? -0.18 + Math.sin(t * 6.0) * 0.06
+								: isSleep
+									? 0.08
+									: Math.sin(t * 1.45) * 0.04;
+				const lDy = reducedMotion ? 0 : isThink ? 0.014 : isDone ? 0.018 : isWork ? Math.sin(t * 7.2) * 0.012 : 0;
+				gl.uniform3f(uLoc.leftArmMotion, lRot, 0, lDy);
+			} else {
+				gl.uniform4f(uLoc.leftArmRect, 2.0, 2.0, 0.01, 0.01);
+				gl.uniform2f(uLoc.leftArmPivot, 0.25, 0.45);
+				gl.uniform3f(uLoc.leftArmMotion, 0, 0, 0);
+			}
+
+			gl.uniform1f(uLoc.hasRightArm, rightLimbBox ? 1.0 : 0.0);
+			if (rightLimbBox) {
+				gl.uniform4f(uLoc.rightArmRect, rightLimbBox.x, rightLimbBox.y, rightLimbBox.w, rightLimbBox.h);
+				const rp = armRightPart?.pivot || handRightPart?.pivot || { x: rightLimbBox.x + rightLimbBox.w * 0.2, y: rightLimbBox.y + rightLimbBox.h * 0.2 };
+				gl.uniform2f(uLoc.rightArmPivot, rp.x, rp.y);
+				const rRot = reducedMotion
+					? 0
+					: isNudge
+						? -0.22 + Math.sin(t * 10.0) * 0.08
+						: isWork
+							? -Math.sin(t * 5.8 + 1.1) * 0.12
+							: isDone
+								? 0.20 + Math.sin(t * 6.2) * 0.06
+								: isSleep
+									? -0.07
+									: Math.cos(t * 1.35) * 0.04;
+				const rDx = reducedMotion ? 0 : isNudge ? 0.028 : 0;
+				const rDy = reducedMotion ? 0 : isWork ? Math.cos(t * 7.8) * 0.012 : isDone ? 0.02 : 0;
+				gl.uniform3f(uLoc.rightArmMotion, rRot, rDx, rDy);
+			} else {
+				gl.uniform4f(uLoc.rightArmRect, 2.0, 2.0, 0.01, 0.01);
+				gl.uniform2f(uLoc.rightArmPivot, 0.75, 0.45);
+				gl.uniform3f(uLoc.rightArmMotion, 0, 0, 0);
+			}
+
+			gl.uniform1f(uLoc.hasLegs, legsBox ? 1.0 : 0.0);
+			if (legsBox) {
+				gl.uniform4f(uLoc.legsRect, legsBox.x, legsBox.y, legsBox.w, legsBox.h);
+				const legSway = reducedMotion ? 0 : Math.sin(t * 1.15) * 0.008 + cur.bendX * 0.012;
+				const legLift = reducedMotion ? 0 : isDone ? Math.max(0, cur.bendY) * 0.024 : 0;
+				gl.uniform2f(uLoc.legsMotion, legSway, legLift);
+			} else {
+				gl.uniform4f(uLoc.legsRect, 2.0, 2.0, 0.01, 0.01);
+				gl.uniform2f(uLoc.legsMotion, 0, 0);
+			}
+
+			gl.uniform1f(uLoc.hasHair, hairPart ? 1.0 : 0.0);
+			if (hairPart) {
+				gl.uniform4f(uLoc.hairRect, hairPart.bbox.x, hairPart.bbox.y, hairPart.bbox.w, hairPart.bbox.h);
+				gl.uniform1f(uLoc.hairSway, reducedMotion ? 0 : Math.sin(t * 1.8 - 0.6) * 0.012);
+			} else {
+				gl.uniform4f(uLoc.hairRect, 2.0, 2.0, 0.01, 0.01);
+				gl.uniform1f(uLoc.hairSway, 0);
+			}
+
+			gl.uniform1f(uLoc.hasHands, typingPart ? 1.0 : 0.0);
+			if (typingPart) {
+				gl.uniform4f(uLoc.handsRect, typingPart.bbox.x, typingPart.bbox.y, typingPart.bbox.w, typingPart.bbox.h);
 			} else {
 				gl.uniform4f(uLoc.handsRect, 2.0, 2.0, 0.01, 0.01);
 			}
 			const typingVal =
-				handsPart && activity === 'working'
+				typingPart && isWork
 					? Math.sin(t * 14.0) * 0.8 + Math.sin(t * 21.0) * 0.35
-					: handsPart && activity === 'thinking'
+					: typingPart && isThink
 						? Math.sin(t * 3.5) * 0.25
 						: 0;
 			gl.uniform1f(uLoc.typingPulse, typingVal);
