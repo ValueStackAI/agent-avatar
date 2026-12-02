@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Avatar Studio — Image Onboarding &amp; Live Stage</title>
+<title>Agent Avatar Studio — Image Onboarding, Framing &amp; Live Stage</title>
 <style>
 :root {
 	--bg: #0b0d11;
@@ -21,6 +21,8 @@
 	--bubble-bg: #171c26;
 	--bubble-border: rgba(255,255,255,0.12);
 	--bubble-text: #e8edf5;
+	--slot-bg: rgba(255,255,255,0.04);
+	--slot-ring: rgba(255,255,255,0.14);
 }
 body.light-stage {
 	--stage-bg: radial-gradient(560px 340px at 30% 45%, rgba(34,211,238,0.12), transparent 72%), linear-gradient(180deg, #ffffff 0%, #f4f7fb 100%);
@@ -31,10 +33,12 @@ body.light-stage {
 	--bubble-bg: #ffffff;
 	--bubble-border: rgba(15,23,42,0.12);
 	--bubble-text: #0f172a;
+	--slot-bg: #f8fafc;
+	--slot-ring: rgba(15,23,42,0.11);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, -apple-system, sans-serif; }
-.layout { display: grid; grid-template-columns: 280px 1fr 300px; height: 100vh; }
+.layout { display: grid; grid-template-columns: 276px 1fr 296px; height: 100vh; }
 .panel { background: var(--panel); border-right: 1px solid var(--border); padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
 .panel.right { border-right: 0; border-left: 1px solid var(--border); }
 .brand { display: flex; align-items: center; justify-content: space-between; font-weight: 650; font-size: 14.5px; }
@@ -49,10 +53,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .btn.active { border-color: var(--accent); background: rgba(34,211,238,0.16); color: #fff; }
 .btn.accent { background: linear-gradient(180deg, #06b6d4 0%, #0891b2 100%); border-color: rgba(103,232,249,0.4); color: #fff; font-weight: 600; }
 .btn.sm { padding: 4px 8px; font-size: 11px; }
-.custom-chip { display: flex; align-items: center; gap: 7px; text-align: left; padding: 6px 8px; }
-.custom-thumb { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; background: rgba(255,255,255,0.06); flex-shrink: 0; }
+.custom-chip { position: relative; display: flex; align-items: center; gap: 7px; text-align: left; padding: 6px 8px; }
+.custom-thumb { width: 24px; height: 24px; border-radius: 6px; object-fit: contain; background: rgba(255,255,255,0.06); flex-shrink: 0; }
 .custom-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .custom-tag { font-size: 10px; color: var(--muted); }
+.custom-del { position: absolute; top: 3px; right: 4px; width: 16px; height: 16px; border: 0; border-radius: 999px; background: rgba(15,23,42,0.75); color: #cbd5e1; font-size: 11px; line-height: 16px; text-align: center; cursor: pointer; opacity: 0; transition: opacity 120ms; padding: 0; }
+.custom-chip:hover .custom-del { opacity: 1; }
+.custom-del:hover { background: #ef4444; color: #fff; }
 .ingest-box { display: none; flex-direction: column; gap: 8px; background: #0d1017; border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 8px; }
 .ingest-box.open { display: flex; }
 .text-input { width: 100%; background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; color: var(--text); font: inherit; font-size: 12px; }
@@ -62,7 +69,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 20px; border-bottom: 1px solid var(--card-border); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 30; }
 .bar-right { display: flex; align-items: center; gap: 8px; }
 .tab-group { display: inline-flex; background: rgba(100,116,139,0.14); border-radius: 9px; padding: 3px; gap: 3px; }
-.tab-btn { border: 0; background: transparent; color: var(--card-muted); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
+.tab-btn { border: 0; background: transparent; color: var(--card-muted); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
 .tab-btn.active { background: var(--card-bg); color: var(--card-text); box-shadow: 0 1px 3px rgba(15,23,42,0.12); }
 
 .key-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--card-border); background: var(--card-bg); color: var(--card-text); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
@@ -75,20 +82,23 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .key-input:focus { outline: none; border-color: #0891b2; }
 .key-note { font-size: 11px; color: var(--card-muted); }
 
-.view-panel { padding: 16px 22px 26px; display: flex; flex-direction: column; gap: 14px; max-width: 940px; width: 100%; margin: 0 auto; }
+.view-panel { padding: 16px 22px 26px; display: flex; flex-direction: column; gap: 14px; max-width: 960px; width: 100%; margin: 0 auto; }
 .view-panel.hidden { display: none; }
 
 .onboard-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; background: linear-gradient(90deg, rgba(8,145,178,0.12), rgba(56,189,248,0.06)); border: 1px solid rgba(8,145,178,0.28); border-radius: 12px; padding: 10px 14px; }
 .onboard-banner.visible { display: flex; }
 .onboard-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.onboard-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .scan-spinner { width: 16px; height: 16px; border-radius: 999px; border: 2px solid rgba(8,145,178,0.25); border-top-color: #0891b2; animation: spin 750ms linear infinite; flex-shrink: 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .onboard-stage-text { font-size: 12.5px; font-weight: 600; color: var(--card-text); }
 .onboard-sub { font-size: 11px; color: var(--card-muted); }
 
-.breakdown-grid { display: grid; grid-template-columns: 205px 1fr 224px; gap: 12px; align-items: stretch; }
+.breakdown-grid { display: grid; grid-template-columns: 215px 1fr 224px; gap: 12px; align-items: stretch; }
 .b-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 2px 10px -6px rgba(15,23,42,0.12); position: relative; overflow: hidden; }
-.b-step { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0891b2; display: flex; align-items: center; justify-content: space-between; }
+.b-step { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0891b2; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.b-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.arch-pill { font-size: 9.5px; font-weight: 650; padding: 2px 7px; border-radius: 999px; background: rgba(8,145,178,0.12); color: #0891b2; white-space: nowrap; text-transform: lowercase; }
 .b-title { font-size: 12.5px; font-weight: 650; color: var(--card-text); }
 .b-summary { font-size: 11px; color: var(--card-muted); line-height: 1.4; }
 
@@ -133,17 +143,17 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .artifact-col { display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .empty-note { font-size: 11px; color: var(--card-muted); background: rgba(148,163,184,0.07); border: 1px dashed var(--card-border); border-radius: 10px; padding: 12px; line-height: 1.45; }
 
-.face-stage-grid { display: grid; grid-template-columns: 255px 1fr; gap: 12px; align-items: stretch; }
+.face-stage-grid { display: grid; grid-template-columns: 264px 1fr; gap: 12px; align-items: stretch; }
 .face-list { display: flex; flex-direction: column; gap: 6px; }
-.face-opt { display: flex; flex-direction: column; gap: 2px; text-align: left; background: rgba(148,163,184,0.08); border: 1px solid var(--card-border); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: var(--card-text); transition: border-color 140ms, background 140ms; }
+.face-opt { display: flex; flex-direction: column; gap: 2px; text-align: left; background: rgba(148,163,184,0.08); border: 1px solid var(--card-border); border-radius: 10px; padding: 7px 9px; cursor: pointer; color: var(--card-text); transition: border-color 140ms, background 140ms; }
 .face-opt:hover { border-color: rgba(8,145,178,0.45); }
 .face-opt.active { border-color: #0891b2; background: rgba(8,145,178,0.12); box-shadow: 0 0 0 1px rgba(8,145,178,0.25); }
-.face-opt-name { font-size: 12px; font-weight: 650; display: flex; align-items: center; justify-content: space-between; }
-.face-opt-desc { font-size: 10.5px; color: var(--card-muted); line-height: 1.35; }
-.face-tag { font-size: 9.5px; font-weight: 650; padding: 1px 6px; border-radius: 999px; background: rgba(8,145,178,0.14); color: #0891b2; }
+.face-opt-name { font-size: 11.5px; font-weight: 650; display: flex; align-items: center; justify-content: space-between; }
+.face-opt-desc { font-size: 10px; color: var(--card-muted); line-height: 1.32; }
+.face-tag { font-size: 9px; font-weight: 650; padding: 1px 6px; border-radius: 999px; background: rgba(8,145,178,0.14); color: #0891b2; }
 
-.plan-row { display: flex; flex-direction: column; gap: 5px; }
-.plan-item { font-size: 11px; line-height: 1.38; color: var(--card-muted); background: rgba(148,163,184,0.07); border-radius: 8px; padding: 6px 8px; }
+.plan-row { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
+.plan-item { font-size: 10.5px; line-height: 1.35; color: var(--card-muted); background: rgba(148,163,184,0.07); border-radius: 7px; padding: 5px 8px; }
 .plan-item b { color: var(--card-text); font-weight: 650; }
 
 .live-preview-box { display: flex; flex-direction: column; gap: 12px; justify-content: space-between; }
@@ -156,7 +166,42 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .quick-btns { display: flex; flex-wrap: wrap; gap: 5px; }
 .qbtn { border: 1px solid var(--card-border); background: rgba(148,163,184,0.10); color: var(--card-text); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
 .qbtn.active { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+body:not(.light-stage) .qbtn.active { background: #22d3ee; color: #041016; border-color: #22d3ee; }
 .qbtn.accent { background: linear-gradient(180deg, #06b6d4 0%, #0891b2 100%); color: #fff; border-color: rgba(8,145,178,0.4); }
+
+.framing-grid { display: grid; grid-template-columns: 310px 1fr; gap: 14px; align-items: start; }
+.crop-box-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 8px; background: rgba(148,163,184,0.07); border-radius: 12px; }
+.drag-stage { position: relative; width: 128px; height: 128px; background: var(--slot-bg); border: 1.5px dashed rgba(8,145,178,0.45); display: flex; align-items: center; justify-content: center; cursor: grab; user-select: none; touch-action: none; }
+.drag-stage.dragging { cursor: grabbing; border-style: solid; border-color: #0891b2; }
+.drag-stage.shape-circle { border-radius: 9999px; overflow: hidden; }
+.drag-stage.shape-square { border-radius: 14px; overflow: hidden; }
+.drag-stage.shape-full { border-radius: 10px; overflow: visible; }
+.drag-hint { font-size: 11px; color: var(--card-muted); text-align: center; }
+.ctrl-group { display: flex; flex-direction: column; gap: 6px; }
+.ctrl-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 650; color: var(--card-text); }
+.ctrl-val { font-variant-numeric: tabular-nums; color: var(--card-muted); font-weight: 500; }
+.seg-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.seg-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+.slider { width: 100%; accent-color: #0891b2; cursor: pointer; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(148,163,184,0.08); border: 1px solid var(--card-border); }
+.toggle-row label { font-size: 11.5px; font-weight: 600; color: var(--card-text); cursor: pointer; }
+.toggle-sub { font-size: 10px; color: var(--card-muted); }
+
+.app-slots-col { display: flex; flex-direction: column; gap: 12px; }
+.slot-frame { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--slot-bg); box-shadow: inset 0 0 0 1px var(--slot-ring); }
+.slot-frame.shape-circle { border-radius: 9999px; overflow: hidden; }
+.slot-frame.shape-square { border-radius: 10px; overflow: hidden; }
+.slot-frame.shape-full { border-radius: 0; overflow: visible; background: transparent; box-shadow: none; }
+.mock-list { display: flex; flex-direction: column; gap: 7px; }
+.mock-row { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border: 1px solid var(--card-border); border-radius: 11px; background: var(--bubble-bg); }
+.mock-check { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--card-muted); opacity: 0.55; flex-shrink: 0; }
+.mock-name { font-size: 12.5px; font-weight: 650; color: var(--card-text); display: flex; align-items: center; gap: 6px; }
+.mock-pill { font-size: 10px; font-weight: 500; padding: 1px 7px; border-radius: 999px; background: rgba(148,163,184,0.14); color: var(--card-muted); }
+.mock-desc { font-size: 11px; color: var(--card-muted); }
+.mock-chat-row { display: flex; align-items: flex-end; gap: 12px; }
+.mock-bubble { flex: 1; background: var(--bubble-bg); border: 1px solid var(--bubble-border); border-radius: 13px; padding: 10px 13px; font-size: 12px; line-height: 1.45; color: var(--bubble-text); }
+.size-badges { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; padding: 6px 2px; }
+.size-badge { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 10.5px; color: var(--card-muted); }
 
 .chat-stage-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding-top: 18px; }
 .composer { width: 100%; max-width: 660px; display: flex; gap: 8px; }
@@ -165,15 +210,15 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .sizes { display: flex; align-items: flex-end; gap: 28px; padding-top: 4px; }
 .sz { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--card-muted); font-size: 11px; }
 
-.log { flex: 1; background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 180px; }
+.log { flex: 1; background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 120px; max-height: 260px; }
 .log-row { padding: 6px 8px; border-radius: 6px; background: rgba(255,255,255,0.03); border-left: 2px solid var(--accent); word-break: break-word; }
 .log-row.custom { border-left-color: #d97aff; }
 .log-row.err { border-left-color: #ff5d6c; }
-.code { background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 10.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b7c8e6; white-space: pre-wrap; margin: 0; max-height: 220px; overflow: auto; }
+.code { background: #090b10; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: 10.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b7c8e6; white-space: pre-wrap; margin: 0; flex: 1; min-height: 180px; overflow: auto; }
 @media (max-width: 1180px) {
 	.layout { grid-template-columns: 260px 1fr; }
 	.panel.right { display: none; }
-	.breakdown-grid, .face-stage-grid { grid-template-columns: 1fr; }
+	.breakdown-grid, .face-stage-grid, .framing-grid { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -221,6 +266,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 		<div class="stage-bar">
 			<div class="tab-group" role="tablist">
 				<button id="tab-breakdown" class="tab-btn active" type="button">Image Onboarding</button>
+				<button id="tab-framing" class="tab-btn" type="button">Slot &amp; Framing</button>
 				<button id="tab-stage" class="tab-btn" type="button">Live Chat Stage</button>
 			</div>
 			<div class="bar-right">
@@ -254,13 +300,19 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 						<div id="onboard-sub" class="onboard-sub">Detecting character posture, animatable parts &amp; surrounding artifacts</div>
 					</div>
 				</div>
-				<button id="reanalyze-btn" class="qbtn" type="button" style="display:none">Re-analyze with Gemini</button>
+				<div class="onboard-actions">
+					<button id="banner-key-btn" class="qbtn accent" type="button" style="display:none">Add BYO Key</button>
+					<button id="reanalyze-btn" class="qbtn" type="button" style="display:none">Re-analyze with Gemini</button>
+				</div>
 			</div>
 
 			<div class="breakdown-grid">
 				<div class="b-card">
-					<div class="b-step"><span>1 · Uploaded Source</span><span id="bd-archetype-tag"></span></div>
-					<div class="b-title" id="bd-source-title">Gen</div>
+					<div class="b-step"><span>1 · Uploaded Source</span></div>
+					<div class="b-head-row">
+						<div class="b-title" id="bd-source-title">Gen</div>
+						<span id="bd-archetype-tag" class="arch-pill"></span>
+					</div>
 					<div class="source-frame">
 						<div class="source-img-wrap">
 							<img id="bd-source-img" src="./assets/gen/source.webp" alt="Uploaded source avatar">
@@ -306,12 +358,132 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 							<agent-avatar id="hero-bd" kind="puppet" style-preset="live" size="230" theme="light"></agent-avatar>
 						</div>
 						<div class="stage-card" id="bd-bubble" data-message-branding="studio">
-							<div class="bubble">Upload any agent image with <b>+ Upload</b> to run Vision onboarding, toggle detected parts above, or click <b>Nudge</b> to test bubble interaction.</div>
+							<div class="bubble">Upload any agent image with <b>+ Upload</b> to run Vision onboarding, toggle detected parts above, or switch to <b>Slot &amp; Framing</b> to test real app sizes.</div>
 							<div class="bubble-meta" id="bd-status-meta">Face: Original Artwork · All parts active</div>
 						</div>
 					</div>
 					<div class="quick-strip">
 						<div class="quick-btns" id="bd-quick-btns"></div>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section id="view-framing" class="view-panel hidden">
+			<div class="framing-grid">
+				<div class="b-card">
+					<div class="b-step">Slot Framing Controls</div>
+					<div class="b-title" id="fr-title">Maximize space inside Circle, Square, or Full</div>
+
+					<div class="crop-box-wrap">
+						<div id="fr-drag-stage" class="drag-stage shape-circle">
+							<agent-avatar id="fr-editor" kind="puppet" size="128" theme="light"></agent-avatar>
+						</div>
+						<div class="drag-hint">Drag to pan · updates every real app slot live</div>
+					</div>
+
+					<div class="ctrl-group">
+						<div class="ctrl-label"><span>Shape</span></div>
+						<div class="seg-row" id="fr-shape-row">
+							<button type="button" class="qbtn active" data-val="circle">Circle</button>
+							<button type="button" class="qbtn" data-val="square">Square</button>
+							<button type="button" class="qbtn" data-val="full">Full</button>
+						</div>
+					</div>
+
+					<div class="ctrl-group">
+						<div class="ctrl-label"><span>Object Fit</span></div>
+						<div class="seg-row" id="fr-fit-row">
+							<button type="button" class="qbtn active" data-val="contain">Contain</button>
+							<button type="button" class="qbtn" data-val="cover">Cover</button>
+							<button type="button" class="qbtn" data-val="fill">Fill</button>
+						</div>
+					</div>
+
+					<div class="toggle-row" id="fr-trim-wrap">
+						<div>
+							<label for="fr-autotrim">Auto-trim transparent margin</label>
+							<div class="toggle-sub">Strips empty PNG border so character fills the slot</div>
+						</div>
+						<input id="fr-autotrim" type="checkbox" checked>
+					</div>
+
+					<div class="ctrl-group">
+						<div class="ctrl-label">
+							<span>Zoom</span>
+							<span class="ctrl-val" id="fr-zoom-val">100%</span>
+						</div>
+						<input id="fr-zoom" class="slider" type="range" min="0.6" max="2.2" step="0.05" value="1">
+					</div>
+
+					<div class="ctrl-group">
+						<div class="ctrl-label">
+							<span>Offset</span>
+							<span class="ctrl-val" id="fr-offset-val">0%, 0%</span>
+						</div>
+						<button id="fr-reset" class="qbtn" type="button">Reset Framing</button>
+					</div>
+				</div>
+
+				<div class="app-slots-col">
+					<div class="b-card">
+						<div class="b-step">Real App Surfaces · 1:1 Native DPR + Mipmaps</div>
+						<div class="b-title">Checklist Row (36px) &amp; Size Ladder</div>
+						<div class="mock-list">
+							<div class="mock-row">
+								<span class="mock-check"></span>
+								<div class="slot-frame shape-circle" data-slot-shape style="width:36px;height:36px">
+									<agent-avatar id="fr-slot-36" kind="puppet" size="36" theme="light"></agent-avatar>
+								</div>
+								<div>
+									<div class="mock-name"><span id="fr-mock-name">Gen</span><span class="mock-pill" id="fr-mock-role">Agent</span></div>
+									<div class="mock-desc">Checklist / participant row at 36px — zero CSS downscale blur</div>
+								</div>
+							</div>
+						</div>
+						<div class="size-badges">
+							<div class="size-badge">
+								<div class="slot-frame shape-circle" data-slot-shape style="width:32px;height:32px">
+									<agent-avatar id="fr-sz-32" kind="puppet" size="32" theme="light"></agent-avatar>
+								</div>
+								<span>32px</span>
+							</div>
+							<div class="size-badge">
+								<div class="slot-frame shape-circle" data-slot-shape style="width:44px;height:44px">
+									<agent-avatar id="fr-sz-44" kind="puppet" size="44" theme="light"></agent-avatar>
+								</div>
+								<span>44px</span>
+							</div>
+							<div class="size-badge">
+								<div class="slot-frame shape-circle" data-slot-shape style="width:64px;height:64px">
+									<agent-avatar id="fr-sz-64" kind="puppet" size="64" theme="light"></agent-avatar>
+								</div>
+								<span>64px</span>
+							</div>
+							<div class="size-badge">
+								<div class="slot-frame shape-circle" data-slot-shape style="width:88px;height:88px">
+									<agent-avatar id="fr-sz-88" kind="puppet" size="88" theme="light"></agent-avatar>
+								</div>
+								<span>88px</span>
+							</div>
+						</div>
+					</div>
+
+					<div class="b-card">
+						<div class="b-step">Chat Message Previews</div>
+						<div class="b-title">Compact (44px) vs Standard (64px) Chat</div>
+						<div class="mock-chat-row">
+							<div class="slot-frame shape-circle" data-slot-shape style="width:44px;height:44px">
+								<agent-avatar id="fr-chat-44" kind="puppet" size="44" theme="light"></agent-avatar>
+							</div>
+							<div class="mock-bubble"><b>44px compact chat:</b> Check how crisp the face and silhouette stay at small chat size. Try switching Shape to Square or Full, or Object Fit to Cover.</div>
+						</div>
+						<div class="mock-chat-row">
+							<div class="slot-frame shape-circle" data-slot-shape style="width:64px;height:64px">
+								<agent-avatar id="fr-chat-64" kind="puppet" size="64" theme="light"></agent-avatar>
+							</div>
+							<div class="mock-bubble"><b>64px standard chat:</b> Full readability with native trilinear mipmaps (images) and 2× SSAA (procedural avatars).</div>
+						</div>
 					</div>
 				</div>
 			</div>
@@ -329,9 +501,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 					</div>
 				</div>
 				<div class="sizes">
-					<div class="sz"><agent-avatar id="sz-80" kind="puppet" size="80" theme="light"></agent-avatar><span>80px</span></div>
-					<div class="sz"><agent-avatar id="sz-64" kind="puppet" size="64" theme="light"></agent-avatar><span>64px</span></div>
-					<div class="sz"><agent-avatar id="sz-40" kind="puppet" size="40" theme="light"></agent-avatar><span>40px</span></div>
+					<div class="sz"><div class="slot-frame shape-full" data-slot-shape style="width:80px;height:80px"><agent-avatar id="sz-80" kind="puppet" size="80" theme="light"></agent-avatar></div><span>80px</span></div>
+					<div class="sz"><div class="slot-frame shape-full" data-slot-shape style="width:64px;height:64px"><agent-avatar id="sz-64" kind="puppet" size="64" theme="light"></agent-avatar></div><span>64px</span></div>
+					<div class="sz"><div class="slot-frame shape-full" data-slot-shape style="width:40px;height:40px"><agent-avatar id="sz-40" kind="puppet" size="40" theme="light"></agent-avatar></div><span>40px</span></div>
 				</div>
 				<div class="composer">
 					<input id="composer-input" type="text" placeholder="Type here to trigger reading + attention choreography...">
@@ -349,13 +521,18 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 				<button class="btn" id="play-error" type="button">Run Error</button>
 			</div>
 		</div>
-		<div style="display:flex;flex-direction:column;flex:1;min-height:0">
+
+		<div style="display:flex;flex-direction:column;min-height:0">
 			<div class="sec-head"><span class="sec-title">AG-UI Event Stream</span></div>
-			<div class="log" id="event-log"></div>
+			<div id="event-log" class="log"></div>
 		</div>
-		<div>
-			<div class="sec-head"><span class="sec-title">Portable Descriptor JSON</span></div>
-			<pre class="code" id="descriptor-json"></pre>
+
+		<div style="display:flex;flex-direction:column;flex:1;min-height:0">
+			<div class="sec-head">
+				<span class="sec-title">Portable Descriptor JSON</span>
+				<button id="copy-json" class="btn sm" type="button">Copy</button>
+			</div>
+			<pre id="descriptor-json" class="code"></pre>
 		</div>
 	</aside>
 </div>

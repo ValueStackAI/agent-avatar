@@ -81,7 +81,12 @@ export const normalizeDescriptor = (input = {}) => {
 	const style = !isCustom && AVATAR_STYLES.some((s) => s.id === input.style) ? input.style : 'live';
 	const opts = input.options || {};
 	const beh = input.behavior || {};
+	const fr = input.framing || {};
 	const numOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : fb);
+	const clampNum = (v, lo, hi, fb) => {
+		const n = Number(v);
+		return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fb;
+	};
 	const eyeStyle = opts.eyes && opts.eyes !== 'none' ? opts.eyes : 'none';
 	return {
 		protocol: PROTOCOL_VERSION,
@@ -99,6 +104,13 @@ export const normalizeDescriptor = (input = {}) => {
 			doneSettleMs: numOr(beh.doneSettleMs, DEFAULT_AVATAR_BEHAVIOR.doneSettleMs),
 			bubbleInteraction: beh.bubbleInteraction !== false,
 			spatialStage: beh.spatialStage !== false,
+		},
+		framing: {
+			fit: fr.fit === 'cover' || fr.fit === 'fill' ? fr.fit : 'contain',
+			autoTrim: fr.autoTrim !== false,
+			zoom: Number(clampNum(fr.zoom, 0.5, 2.5, 1).toFixed(3)),
+			offsetX: Number(clampNum(fr.offsetX, -0.5, 0.5, 0).toFixed(3)),
+			offsetY: Number(clampNum(fr.offsetY, -0.5, 0.5, 0).toFixed(3)),
 		},
 		imageUrl: input.imageUrl || null,
 		imageRig: input.imageRig || null,
@@ -125,6 +137,7 @@ export const toEngineSpec = (descriptor, env = {}) => {
 		fps: env.fps ?? 0,
 		manner: { weight: 0.5, idle: 'none', gaze: 'steady' },
 		seed: env.seed ?? 101,
+		framing: desc.framing,
 		imageUrl: desc.imageUrl || desc.fallbackImageUrl || null,
 		imageRig: desc.imageRig || null,
 		puppet: desc.puppet || null,

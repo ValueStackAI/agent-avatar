@@ -209,6 +209,7 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 				...next,
 				options: { ...desc.options, ...(next?.options || {}) },
 				behavior: { ...desc.behavior, ...(next?.behavior || {}) },
+				framing: { ...desc.framing, ...(next?.framing || {}) },
 			});
 			mountEntity();
 			if (activity === 'waiting') scheduleWaitingCadence();
@@ -228,6 +229,13 @@ export const createAvatarController = (container, descriptor = {}, options = {})
 		},
 		setPuppetOptions: (opts = {}) => {
 			entity?.set?.(opts);
+		},
+		setFraming: (framingPatch = {}) => {
+			desc = normalizeDescriptor({
+				...desc,
+				framing: { ...desc.framing, ...framingPatch },
+			});
+			entity?.set?.({ framing: desc.framing });
 		},
 		syncStage,
 		setEnvironment: (env = {}) => {
@@ -340,6 +348,7 @@ export class AgentAvatarElement extends BaseHTMLElement {
 	setAnchors(anchors) { this._ctrl?.setAnchors(anchors); }
 	setInspectLayers(enabled) { this._ctrl?.setInspectLayers(enabled); }
 	setPuppetOptions(opts) { this._ctrl?.setPuppetOptions(opts); }
+	setFraming(framingPatch) { this._ctrl?.setFraming(framingPatch); }
 	syncStage() { this._ctrl?.syncStage(); }
 	handleAgUiEvent(ev) { this._ctrl?.handleAgUiEvent(ev); }
 

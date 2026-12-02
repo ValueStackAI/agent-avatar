@@ -354,6 +354,12 @@ const pickMip = (chain, targetPx) => {
 	return chosen;
 };
 
+	let framing = {
+		fit: spec.framing?.fit || 'contain',
+		zoom: Number.isFinite(spec.framing?.zoom) ? spec.framing.zoom : 1,
+		offsetX: Number.isFinite(spec.framing?.offsetX) ? spec.framing.offsetX : 0,
+		offsetY: Number.isFinite(spec.framing?.offsetY) ? spec.framing.offsetY : 0,
+	};
 	const imgs = {};
 	const mips = {};
 	const partKeys = ['body', 'rightArm', 'leftArm', 'holo'];
@@ -1006,7 +1012,9 @@ const pickMip = (chain, targetPx) => {
 
 		const colRect = container.getBoundingClientRect();
 		const cvRect = canvas.getBoundingClientRect();
-		const S = Math.max(0.05, (boxH * 0.94) / baseH);
+		const fitMul = framing.fit === 'cover' ? 1.26 : framing.fit === 'fill' ? 1.12 : 1;
+		const zoomMul = framing.zoom || 1;
+		const S = Math.max(0.05, ((boxH * 0.96) / baseH) * fitMul * zoomMul);
 		const lShCfg = partsCfg.leftArm?.shoulder || { x: 348, y: 356 };
 
 		if (knockActive) {
@@ -1101,8 +1109,9 @@ const pickMip = (chain, targetPx) => {
 		if (!imgs.body) return;
 		const pxScale = Math.max(sx, sy);
 
-		const baseX = extraPad.left + boxW * 0.44;
-		const baseY = extraPad.top + boxH * 0.955;
+		const fitShiftY = framing.fit === 'cover' ? boxH * 0.16 : 0;
+		const baseX = extraPad.left + boxW * (0.47 + (framing.offsetX || 0));
+		const baseY = extraPad.top + boxH * (0.93 + (framing.offsetY || 0)) + fitShiftY;
 		const exp = explodeCur;
 		const toLocal = (px, py) => [(px - groundPivot.x) * S, (py - groundPivot.y) * S];
 
@@ -1418,6 +1427,9 @@ const pickMip = (chain, targetPx) => {
 			}
 			if (patch.enabledParts && typeof patch.enabledParts === 'object') {
 				enabledParts = { ...enabledParts, ...patch.enabledParts };
+			}
+			if (patch.framing && typeof patch.framing === 'object') {
+				framing = { ...framing, ...patch.framing };
 			}
 			if (patch.activity) {
 				if (patch.activity === 'nudge') {

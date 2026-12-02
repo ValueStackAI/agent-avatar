@@ -5983,14 +5983,18 @@ const drawTo = (I, c, W, H, t) => {
 	const offY = st ? st.padTop : 0;
 	c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
 	c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-	const R = f.r * Math.min(baseW, baseH);
+	const fr = I.spec.framing || {};
+	const fitMul = fr.fit === 'cover' ? 1.16 : fr.fit === 'fill' ? 1.09 : 1;
+	const zoomMul = Number.isFinite(fr.zoom) ? fr.zoom : 1;
+	const R = f.r * fitMul * zoomMul * Math.min(baseW, baseH);
 
 	const mp = mannerParams(I);
 	const hopDur = mp ? mp.hopDur : 0.42;
 	const hopScale = mp ? mp.hopHeight : 1;
 	const hu = (t - I.hopT) / hopDur, hop = mp && !I.rm ? 0 : I.rm ? (oneShot(I, 'hop', I.hopT) >= 0 ? 0.8 : 0) : hu >= 0 && hu < 1 ? Math.sin(Math.PI * hu) : 0;
 	const su = (t - I.surT) / (0.5 / (mp ? mp.tempo : 1)), jolt = !I.rm && I.spec.kind !== 'glass' && su >= 0 && su < 1 ? Math.sin(su * Math.PI * 3) * (1 - su) : 0;
-	const x = offX + f.x * baseW, y = offY + f.y * baseH - hop * R * 0.3 * hopScale;
+	const x = offX + (f.x + (Number.isFinite(fr.offsetX) ? fr.offsetX : 0)) * baseW;
+	const y = offY + (f.y + (Number.isFinite(fr.offsetY) ? fr.offsetY : 0)) * baseH - hop * R * 0.3 * hopScale;
 	I.hopY = -hop * R * 0.3 * hopScale;
 	const sc = 1 + 0.015 * I.br + 0.06 * jolt * hopScale;
 	c.save();
@@ -6196,8 +6200,12 @@ export const createEntity = (el, spec, opts = {}) => {
 		get settings() { return I.spec; },
 		get state() { return { activity: I.act, mood: I.mood, gaze: I.gazeOverride }; },
 
-		set({ activity, again, mood, gaze, snap, clearOneShots } = {}) {
+		set({ activity, again, mood, gaze, snap, clearOneShots, framing } = {}) {
 			const now = nowSec();
+			if (framing && typeof framing === 'object') {
+				I.spec = { ...I.spec, framing: { ...(I.spec.framing || {}), ...framing } };
+				I.dirty = true;
+			}
 			if (clearOneShots) {
 				I.conT = -9;
 				I.hapT = -9;

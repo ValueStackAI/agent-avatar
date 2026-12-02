@@ -9,11 +9,18 @@ import {
 registerAvatarElement();
 
 const KEY_STORAGE = 'agent_avatar_gemini_key';
+const UPLOADS_STORAGE = 'agent_avatar_studio_uploads_v1';
 
 const heroBd = document.getElementById('hero-bd');
 const hero = document.getElementById('hero');
-const mirrors = ['sz-80', 'sz-64', 'sz-40'].map((id) => document.getElementById(id));
-const allAvatars = [heroBd, hero, ...mirrors];
+const stageMirrors = ['sz-80', 'sz-64', 'sz-40'].map((id) => document.getElementById(id));
+const framingEditor = document.getElementById('fr-editor');
+const framingSlots = ['fr-slot-36', 'fr-sz-32', 'fr-sz-44', 'fr-sz-64', 'fr-sz-88', 'fr-chat-44', 'fr-chat-64'].map((id) =>
+	document.getElementById(id)
+);
+const clippedAvatars = [framingEditor, ...framingSlots, ...stageMirrors];
+const allAvatars = [heroBd, hero, ...clippedAvatars];
+
 const bdBubble = document.getElementById('bd-bubble');
 const bubble = document.getElementById('message-bubble');
 const composer = document.getElementById('composer-input');
@@ -30,6 +37,7 @@ const onboardBanner = document.getElementById('onboard-banner');
 const onboardSpinner = document.getElementById('onboard-spinner');
 const onboardStageText = document.getElementById('onboard-stage-text');
 const onboardSub = document.getElementById('onboard-sub');
+const bannerKeyBtn = document.getElementById('banner-key-btn');
 const reanalyzeBtn = document.getElementById('reanalyze-btn');
 const bdPartsList = document.getElementById('bd-parts-list');
 const bdArtifactsList = document.getElementById('bd-artifacts-list');
@@ -39,11 +47,14 @@ const faceChooser = document.getElementById('face-chooser');
 const bdQuickBtns = document.getElementById('bd-quick-btns');
 const bdInspectBtn = document.getElementById('bd-inspect-btn');
 const tabBreakdown = document.getElementById('tab-breakdown');
+const tabFraming = document.getElementById('tab-framing');
 const tabStage = document.getElementById('tab-stage');
 const viewBreakdown = document.getElementById('view-breakdown');
+const viewFraming = document.getElementById('view-framing');
 const viewStage = document.getElementById('view-stage');
 const eventLog = document.getElementById('event-log');
 const descriptorJson = document.getElementById('descriptor-json');
+const copyJsonBtn = document.getElementById('copy-json');
 const customGrid = document.getElementById('custom-grid');
 const avatarGrid = document.getElementById('avatar-grid');
 const styleSection = document.getElementById('style-section');
@@ -64,6 +75,18 @@ const keyPopover = document.getElementById('key-popover');
 const byoKeyInput = document.getElementById('byo-key-input');
 const byoKeySave = document.getElementById('byo-key-save');
 const byoKeyClear = document.getElementById('byo-key-clear');
+
+const frDragStage = document.getElementById('fr-drag-stage');
+const frShapeRow = document.getElementById('fr-shape-row');
+const frFitRow = document.getElementById('fr-fit-row');
+const frTrimWrap = document.getElementById('fr-trim-wrap');
+const frAutoTrim = document.getElementById('fr-autotrim');
+const frZoom = document.getElementById('fr-zoom');
+const frZoomVal = document.getElementById('fr-zoom-val');
+const frOffsetVal = document.getElementById('fr-offset-val');
+const frReset = document.getElementById('fr-reset');
+const frMockName = document.getElementById('fr-mock-name');
+const frMockRole = document.getElementById('fr-mock-role');
 
 heroBd.setAnchors({ message: bdBubble, composer });
 hero.setAnchors({ message: bubble, composer });
@@ -91,13 +114,13 @@ const FACE_MODES = [
 		id: 'original',
 		name: 'Original Artwork',
 		tag: 'Faithful',
-		desc: 'Preserves the real 3D visor art with parallax, scan sheen, sleep dim & done glow.',
+		desc: 'Preserves the real artwork face cleanly with subtle glass sheen & sleep dim.',
 	},
 	{
 		id: 'liquid',
 		name: 'Liquid Core',
 		tag: 'Living Orb',
-		desc: 'Mounts the procedural Liquid living orb directly inside the curved glass visor.',
+		desc: 'Mounts the procedural Liquid living orb directly inside the curved visor.',
 	},
 	{
 		id: 'glass',
@@ -131,6 +154,15 @@ const GEN_ARTIFACTS = [
 	{ id: 'rightArm', label: 'Tablet / Clipboard', animation: 'Held in right hand, lifts on Think', thumb: './assets/gen/right-arm.webp', toggleable: false, bbox: { x: 0.16, y: 0.36, w: 0.24, h: 0.23 } },
 ];
 
+const DEFAULT_FRAMING = () => ({
+	shape: 'circle',
+	fit: 'contain',
+	autoTrim: true,
+	zoom: 1,
+	offsetX: 0,
+	offsetY: 0,
+});
+
 const getStoredKey = () => {
 	try {
 		return localStorage.getItem(KEY_STORAGE) || '';
@@ -156,8 +188,10 @@ const syncKeyBadge = () => {
 };
 syncKeyBadge();
 
-byoKeyBtn.onclick = () => {
-	keyPopover.classList.toggle('open');
+byoKeyBtn.onclick = () => keyPopover.classList.toggle('open');
+bannerKeyBtn.onclick = () => {
+	keyPopover.classList.add('open');
+	byoKeyInput.focus();
 };
 byoKeySave.onclick = () => {
 	setStoredKey(byoKeyInput.value.trim());
@@ -186,12 +220,40 @@ const cropThumbFromImage = (img, bbox) => {
 	cv.width = 84;
 	cv.height = 84;
 	const ctx = cv.getContext('2d');
+	ctx.imageSmoothingEnabled = true;
+	ctx.imageSmoothingQuality = 'high';
 	const scale = Math.min(84 / sw, 84 / sh);
 	const dw = sw * scale;
 	const dh = sh * scale;
 	ctx.drawImage(img, sx, sy, sw, sh, (84 - dw) * 0.5, (84 - dh) * 0.5, dw, dh);
-	return cv.toDataURL('image/webp', 0.84);
+	return cv.toDataURL('image/webp', 0.86);
 };
+
+const compressForStorage = (dataUrl, maxDim = 640) =>
+	new Promise((resolve) => {
+		const img = new Image();
+		img.onload = () => {
+			const w0 = img.naturalWidth || img.width || 1;
+			const h0 = img.naturalHeight || img.height || 1;
+			const sc = Math.min(1, maxDim / Math.max(w0, h0));
+			const w = Math.max(32, Math.round(w0 * sc));
+			const h = Math.max(32, Math.round(h0 * sc));
+			const cv = document.createElement('canvas');
+			cv.width = w;
+			cv.height = h;
+			const ctx = cv.getContext('2d');
+			ctx.imageSmoothingEnabled = true;
+			ctx.imageSmoothingQuality = 'high';
+			ctx.drawImage(img, 0, 0, w, h);
+			try {
+				resolve(cv.toDataURL('image/webp', 0.88));
+			} catch {
+				resolve(dataUrl);
+			}
+		};
+		img.onerror = () => resolve(dataUrl);
+		img.src = dataUrl;
+	});
 
 const customAvatars = [];
 const state = {
@@ -202,13 +264,70 @@ const state = {
 	style: 'live',
 	activeBehaviour: 'idle',
 	inspectLayers: false,
-	faceMode: 'original',
 	highlightedBoxId: null,
+	proceduralFraming: DEFAULT_FRAMING(),
 };
 let activeStream = null;
 let typingTimer = 0;
 
+const persistUploads = () => {
+	try {
+		const saved = customAvatars
+			.filter((c) => c.id !== 'gen' && c.kind === 'image')
+			.slice(-6)
+			.map((c) => ({
+				id: c.id,
+				name: c.name,
+				kind: c.kind,
+				archetype: c.archetype,
+				summary: c.summary,
+				planSource: c.planSource,
+				hasVisorScreen: c.hasVisorScreen,
+				behaviorPlan: c.behaviorPlan,
+				imageUrl: c.imageUrl,
+				thumbUrl: c.thumbUrl,
+				sourceUrl: c.sourceUrl,
+				imageRig: c.imageRig,
+				parts: c.parts,
+				artifacts: c.artifacts,
+				enabledParts: c.enabledParts,
+				faceMode: c.faceMode || 'original',
+				framing: c.framing || DEFAULT_FRAMING(),
+			}));
+		localStorage.setItem(UPLOADS_STORAGE, JSON.stringify(saved));
+	} catch {
+		return;
+	}
+};
+
+const loadStoredUploads = () => {
+	try {
+		const raw = localStorage.getItem(UPLOADS_STORAGE);
+		if (!raw) return [];
+		const list = JSON.parse(raw);
+		return Array.isArray(list) ? list : [];
+	} catch {
+		return [];
+	}
+};
+
 const currentCustom = () => customAvatars.find((c) => c.id === state.selectedCustomId) || null;
+
+const activeFraming = () => {
+	if (state.selectedType === 'custom') {
+		const item = currentCustom();
+		if (item) {
+			if (!item.framing) item.framing = DEFAULT_FRAMING();
+			return item.framing;
+		}
+	}
+	return state.proceduralFraming;
+};
+
+const activeFaceMode = () => {
+	const item = currentCustom();
+	return item?.faceMode || 'original';
+};
 
 const setActiveBtn = (container, id) => {
 	for (const b of container.querySelectorAll('button')) {
@@ -219,15 +338,20 @@ const setActiveBtn = (container, id) => {
 const setView = (next) => {
 	state.view = next;
 	const isBd = next === 'breakdown';
+	const isFr = next === 'framing';
+	const isSt = next === 'stage';
 	tabBreakdown.classList.toggle('active', isBd);
-	tabStage.classList.toggle('active', !isBd);
+	tabFraming.classList.toggle('active', isFr);
+	tabStage.classList.toggle('active', isSt);
 	viewBreakdown.classList.toggle('hidden', !isBd);
-	viewStage.classList.toggle('hidden', isBd);
+	viewFraming.classList.toggle('hidden', !isFr);
+	viewStage.classList.toggle('hidden', !isSt);
 	requestAnimationFrame(() => {
 		for (const av of allAvatars) av.syncStage?.();
 	});
 };
 tabBreakdown.onclick = () => setView('breakdown');
+tabFraming.onclick = () => setView('framing');
 tabStage.onclick = () => setView('stage');
 
 const triggerBehaviour = (id) => {
@@ -277,15 +401,110 @@ const highlightCallout = (id) => {
 	}
 };
 
+const buildCurrentDescriptor = () => {
+	const isCustom = state.selectedType === 'custom' && !!currentCustom();
+	const fr = activeFraming();
+	const framingPayload = {
+		fit: fr.fit,
+		autoTrim: fr.autoTrim,
+		zoom: fr.zoom,
+		offsetX: fr.offsetX,
+		offsetY: fr.offsetY,
+	};
+	if (isCustom) {
+		const item = currentCustom();
+		if (item.kind === 'puppet') {
+			return normalizeDescriptor({
+				kind: 'puppet',
+				framing: framingPayload,
+				puppet: {
+					...item.puppet,
+					faceMode: item.faceMode || 'original',
+					enabledParts: { ...(item.enabledParts || {}) },
+				},
+			});
+		}
+		return normalizeDescriptor({
+			kind: 'image',
+			imageUrl: item.imageUrl,
+			framing: framingPayload,
+			imageRig: item.imageRig
+				? {
+						...item.imageRig,
+						faceMode: item.faceMode || 'original',
+						enabledParts: { ...(item.enabledParts || {}) },
+					}
+				: { faceMode: item.faceMode || 'original' },
+		});
+	}
+	return normalizeDescriptor({
+		kind: state.proceduralKind,
+		style: state.style,
+		framing: framingPayload,
+	});
+};
+
+const updateDescriptorCode = () => {
+	const desc = buildCurrentDescriptor();
+	const previewDesc = desc.imageUrl?.startsWith('data:')
+		? { ...desc, imageUrl: '<uploaded-data-url>' }
+		: desc;
+	descriptorJson.textContent = JSON.stringify(previewDesc, null, 2);
+};
+
 const applyLiveOptions = () => {
 	const item = currentCustom();
 	if (!item) return;
 	const opts = {
-		faceMode: state.faceMode,
+		faceMode: item.faceMode || 'original',
 		enabledParts: { ...(item.enabledParts || {}) },
 		inspectLayers: state.inspectLayers,
 	};
 	for (const av of allAvatars) av.setPuppetOptions?.(opts);
+	updateDescriptorCode();
+	persistUploads();
+};
+
+const syncFramingUi = () => {
+	const fr = activeFraming();
+	const isCustom = state.selectedType === 'custom' && !!currentCustom();
+	const item = isCustom ? currentCustom() : null;
+	const procMeta = AVATAR_CATALOG.find((a) => a.id === state.proceduralKind);
+
+	frMockName.textContent = item ? item.name : procMeta?.name || state.proceduralKind;
+	frMockRole.textContent = item ? item.archetype || 'Uploaded' : 'Procedural';
+	frTrimWrap.style.display = item && item.kind === 'image' ? 'flex' : 'none';
+
+	for (const b of frShapeRow.querySelectorAll('button')) {
+		b.classList.toggle('active', b.dataset.val === fr.shape);
+	}
+	for (const b of frFitRow.querySelectorAll('button')) {
+		b.classList.toggle('active', b.dataset.val === fr.fit);
+	}
+	frAutoTrim.checked = fr.autoTrim !== false;
+	frZoom.value = String(fr.zoom);
+	frZoomVal.textContent = `${Math.round(fr.zoom * 100)}%`;
+	frOffsetVal.textContent = `${Math.round(fr.offsetX * 100)}%, ${Math.round(fr.offsetY * 100)}%`;
+
+	const shapeCls = `shape-${fr.shape}`;
+	frDragStage.classList.remove('shape-circle', 'shape-square', 'shape-full');
+	frDragStage.classList.add(shapeCls);
+	for (const el of document.querySelectorAll('[data-slot-shape]')) {
+		el.classList.remove('shape-circle', 'shape-square', 'shape-full');
+		el.classList.add(shapeCls);
+	}
+
+	const framingPatch = {
+		fit: fr.fit,
+		autoTrim: fr.autoTrim,
+		zoom: fr.zoom,
+		offsetX: fr.offsetX,
+		offsetY: fr.offsetY,
+	};
+	for (const av of clippedAvatars) {
+		av.setFraming?.(framingPatch);
+	}
+	updateDescriptorCode();
 };
 
 const renderBreakdownPanel = () => {
@@ -294,6 +513,7 @@ const renderBreakdownPanel = () => {
 
 	bdSourceTitle.textContent = item.name;
 	bdArchetypeTag.textContent = item.archetype || '';
+	bdArchetypeTag.style.display = item.archetype ? 'inline-block' : 'none';
 	bdSourceImg.src = item.sourceUrl || item.thumbUrl;
 	bdSummary.textContent = item.summary || '';
 	scanOverlay.classList.toggle('active', !!item.isOnboarding);
@@ -303,6 +523,7 @@ const renderBreakdownPanel = () => {
 		onboardSpinner.style.display = 'block';
 		onboardStageText.textContent = item.onboardMessage || 'Scanning image...';
 		onboardSub.textContent = 'Analyzing composition, character parts, scene artifacts & animations';
+		bannerKeyBtn.style.display = 'none';
 		reanalyzeBtn.style.display = 'none';
 		bdPartsList.innerHTML = '<div class="shimmer-card"></div><div class="shimmer-card"></div><div class="shimmer-card"></div><div class="shimmer-card"></div>';
 		bdArtifactsList.innerHTML = '<div class="shimmer-card"></div><div class="shimmer-card"></div>';
@@ -314,6 +535,7 @@ const renderBreakdownPanel = () => {
 	if (item.kind === 'image') {
 		onboardBanner.classList.add('visible');
 		onboardSpinner.style.display = 'none';
+		const hasKey = Boolean(getStoredKey().trim());
 		const isGemini = item.planSource === 'gemini-vision';
 		onboardStageText.textContent = item.onboardError
 			? `Vision scan error: ${item.onboardError}`
@@ -322,8 +544,11 @@ const renderBreakdownPanel = () => {
 				: 'Local geometry scan only — add a BYO Gemini key to detect desks, hands, monitors & props';
 		onboardSub.textContent = isGemini
 			? item.summary
-			: 'Click "Add BYO Gemini Key" above, then hit Re-analyze with Gemini.';
-		reanalyzeBtn.style.display = 'inline-block';
+			: hasKey
+				? 'Key saved — click Re-analyze with Gemini to run full Vision onboarding.'
+				: 'Paste your Gemini API key once (stored locally in your browser) to enable Vision onboarding.';
+		bannerKeyBtn.style.display = hasKey ? 'none' : 'inline-block';
+		reanalyzeBtn.style.display = hasKey ? 'inline-block' : 'none';
 		reanalyzeBtn.onclick = () => runImageOnboarding(item);
 	} else {
 		onboardBanner.classList.remove('visible');
@@ -357,7 +582,7 @@ const renderBreakdownPanel = () => {
 	bdArtifactsList.innerHTML = '';
 	const arts = item.artifacts || [];
 	if (!arts.length) {
-		bdArtifactsList.innerHTML = '<div class="empty-note">No separate artifacts detected in this image yet. Add a BYO Gemini key and click <b>Re-analyze with Gemini</b> to detect desks, screens, coffee mugs, lamps, or held props.</div>';
+		bdArtifactsList.innerHTML = '<div class="empty-note">No separate artifacts detected yet. Add a BYO Gemini key and click <b>Re-analyze with Gemini</b> to detect desks, screens, coffee mugs, lamps, or held props.</div>';
 	} else {
 		for (const a of arts) {
 			const toggleable = a.toggleable !== false;
@@ -386,33 +611,34 @@ const renderBreakdownPanel = () => {
 	}
 
 	faceChooser.innerHTML = '';
-	if (item.kind === 'puppet') {
+	const hasVisorChoice = item.kind === 'puppet' || Boolean(item.imageRig?.visor);
+	const curFace = item.faceMode || 'original';
+
+	if (hasVisorChoice) {
 		bdCol4Step.textContent = '4 · Choose Face Inside Visor';
 		bdCol4Title.textContent = 'Pick how the head aperture animates';
 		for (const fm of FACE_MODES) {
 			const b = document.createElement('button');
 			b.type = 'button';
-			b.className = `face-opt${state.faceMode === fm.id ? ' active' : ''}`;
+			b.className = `face-opt${curFace === fm.id ? ' active' : ''}`;
 			b.innerHTML = `
 				<div class="face-opt-name"><span>${fm.name}</span><span class="face-tag">${fm.tag}</span></div>
 				<div class="face-opt-desc">${fm.desc}</div>
 			`;
 			b.onclick = () => {
-				state.faceMode = fm.id;
+				item.faceMode = fm.id;
 				applyLiveOptions();
 				renderBreakdownPanel();
 			};
 			faceChooser.appendChild(b);
 		}
-		const faceMeta = FACE_MODES.find((f) => f.id === state.faceMode);
-		bdLiveTitle.textContent = `${item.name} · ${faceMeta?.name || state.faceMode} face`;
-		bdStatusMeta.textContent = `Face: ${faceMeta?.name || state.faceMode} · Articulated 5-layer puppet`;
-		bdInspectBtn.style.display = 'inline-block';
-		bdInspectBtn.classList.toggle('active', state.inspectLayers);
 	} else {
 		bdCol4Step.textContent = '4 · Tailored Behaviour Plan';
-		bdCol4Title.textContent = item.hasVisorScreen ? 'Visor screen detected + scene motion' : 'Preserving original face + scene motion';
-		const plan = item.behaviorPlan || {};
+		bdCol4Title.textContent = 'Preserving original face + scene motion';
+	}
+
+	if (item.kind === 'image' && item.behaviorPlan) {
+		const plan = item.behaviorPlan;
 		const wrap = document.createElement('div');
 		wrap.className = 'plan-row';
 		for (const [k, label] of [
@@ -430,10 +656,19 @@ const renderBreakdownPanel = () => {
 			wrap.appendChild(row);
 		}
 		faceChooser.appendChild(wrap);
+	}
+
+	const faceMeta = FACE_MODES.find((f) => f.id === curFace);
+	if (item.kind === 'puppet') {
+		bdLiveTitle.textContent = `${item.name} · ${faceMeta?.name || curFace} face`;
+		bdStatusMeta.textContent = `Face: ${faceMeta?.name || curFace} · Articulated 5-layer puppet`;
+		bdInspectBtn.style.display = 'inline-block';
+		bdInspectBtn.classList.toggle('active', state.inspectLayers);
+	} else {
 		bdLiveTitle.textContent = `${item.name} · ${item.archetype || 'Scene rig'}`;
 		const activeCount = [...(item.parts || []), ...(item.artifacts || [])].filter((x) => item.enabledParts?.[x.id] !== false).length;
 		const totalCount = (item.parts || []).length + (item.artifacts || []).length;
-		bdStatusMeta.textContent = `${activeCount}/${totalCount} detected regions animated · Face preserved`;
+		bdStatusMeta.textContent = `${activeCount}/${totalCount} regions animated · Face: ${hasVisorChoice ? faceMeta?.name || curFace : 'Original preserved'}`;
 		bdInspectBtn.style.display = 'none';
 	}
 };
@@ -473,10 +708,30 @@ const renderCustomList = () => {
 		nameWrap.appendChild(tagEl);
 		b.appendChild(thumb);
 		b.appendChild(nameWrap);
+
+		if (item.id !== 'gen') {
+			const del = document.createElement('span');
+			del.className = 'custom-del';
+			del.title = `Remove ${item.name}`;
+			del.textContent = '×';
+			del.onclick = (ev) => {
+				ev.stopPropagation();
+				const idx = customAvatars.findIndex((c) => c.id === item.id);
+				if (idx >= 0) customAvatars.splice(idx, 1);
+				if (state.selectedCustomId === item.id) {
+					state.selectedCustomId = customAvatars[0]?.id || 'gen';
+				}
+				persistUploads();
+				renderCustomList();
+				renderAll();
+			};
+			b.appendChild(del);
+		}
+
 		b.onclick = () => {
 			state.selectedType = 'custom';
 			state.selectedCustomId = item.id;
-			setView('breakdown');
+			if (state.view === 'stage') setView('breakdown');
 			renderAll();
 		};
 		customGrid.appendChild(b);
@@ -487,61 +742,63 @@ const renderAll = () => {
 	const isCustom = state.selectedType === 'custom' && !!currentCustom();
 	styleSection.style.display = isCustom ? 'none' : 'block';
 	tabBreakdown.style.display = isCustom ? 'inline-block' : 'none';
-	if (!isCustom && state.view === 'breakdown') setView('stage');
+	if (!isCustom && state.view === 'breakdown') setView('framing');
 
 	setActiveBtn(customGrid, isCustom ? state.selectedCustomId : '');
 	setActiveBtn(avatarGrid, isCustom ? '' : state.proceduralKind);
 	setActiveBtn(styleGrid, state.style);
 	renderBreakdownPanel();
 
-	let desc;
+	const desc = buildCurrentDescriptor();
 	if (isCustom) {
 		const item = currentCustom();
-		if (item.kind === 'puppet') {
-			desc = normalizeDescriptor({
-				kind: 'puppet',
-				puppet: {
-					...item.puppet,
-					faceMode: state.faceMode,
-					enabledParts: { ...(item.enabledParts || {}) },
-				},
-			});
-			statusMeta.textContent = `${item.name} · decomposed puppet (${state.faceMode} face)`;
-		} else {
-			desc = normalizeDescriptor({
-				kind: 'image',
-				imageUrl: item.imageUrl,
-				imageRig: item.imageRig
-					? { ...item.imageRig, enabledParts: { ...(item.enabledParts || {}) } }
-					: null,
-			});
-			statusMeta.textContent = `${item.name} · ${item.archetype || 'uploaded image'}`;
-		}
+		statusMeta.textContent =
+			item.kind === 'puppet'
+				? `${item.name} · decomposed puppet (${item.faceMode || 'original'} face)`
+				: `${item.name} · ${item.archetype || 'uploaded image'}`;
 	} else {
-		desc = normalizeDescriptor({ kind: state.proceduralKind, style: state.style });
 		const meta = AVATAR_CATALOG.find((a) => a.id === state.proceduralKind);
 		statusMeta.textContent = `${meta?.name || state.proceduralKind} · ${state.style} (@agent-avatar/web)`;
 	}
 
-	const previewDesc = desc.imageUrl?.startsWith('data:')
-		? { ...desc, imageUrl: '<uploaded-data-url>' }
-		: desc;
-	descriptorJson.textContent = JSON.stringify(previewDesc, null, 2);
+	const heroDesc = {
+		...desc,
+		framing: { fit: 'contain', autoTrim: true, zoom: 1, offsetX: 0, offsetY: 0 },
+	};
+	const slotDesc = {
+		...desc,
+		behavior: { ...desc.behavior, spatialStage: false, bubbleInteraction: false },
+	};
 
-	for (const av of allAvatars) {
-		av.setDescriptor(desc);
+	for (const av of [heroBd, hero]) {
+		av.setDescriptor(heroDesc);
 		if (isCustom) {
 			const item = currentCustom();
 			av.setPuppetOptions?.({
-				faceMode: state.faceMode,
+				faceMode: item.faceMode || 'original',
 				enabledParts: { ...(item.enabledParts || {}) },
 				inspectLayers: state.inspectLayers,
 			});
 		}
 		av.setActivity(state.activeBehaviour);
 	}
+
+	for (const av of clippedAvatars) {
+		av.setDescriptor(slotDesc);
+		if (isCustom) {
+			const item = currentCustom();
+			av.setPuppetOptions?.({
+				faceMode: item.faceMode || 'original',
+				enabledParts: { ...(item.enabledParts || {}) },
+				inspectLayers: false,
+			});
+		}
+		av.setActivity(state.activeBehaviour);
+	}
+
 	heroBd.setAnchors({ message: bdBubble, composer });
 	hero.setAnchors({ message: bubble, composer });
+	syncFramingUi();
 };
 
 const runImageOnboarding = async (item) => {
@@ -574,7 +831,7 @@ const runImageOnboarding = async (item) => {
 		item.summary = plan.summary;
 		item.hasVisorScreen = plan.hasVisorScreen;
 		item.behaviorPlan = plan.behaviorPlan;
-		item.imageRig = plan.imageRig;
+		item.imageRig = { ...plan.imageRig, faceMode: item.faceMode || 'original' };
 		item.parts = plan.parts.map((p) => ({
 			...p,
 			thumb: cropThumbFromImage(imgEl, p.bbox),
@@ -592,6 +849,7 @@ const runImageOnboarding = async (item) => {
 		item.planSource = 'local-heuristic';
 	} finally {
 		item.isOnboarding = false;
+		persistUploads();
 		renderCustomList();
 		renderAll();
 	}
@@ -615,7 +873,7 @@ for (const item of AVATAR_CATALOG) {
 	b.onclick = () => {
 		state.selectedType = 'procedural';
 		state.proceduralKind = item.id;
-		setView('stage');
+		if (state.view === 'breakdown') setView('framing');
 		renderAll();
 	};
 	avatarGrid.appendChild(b);
@@ -656,6 +914,81 @@ for (const id of QUICK_BEHAVIOURS) {
 	bdQuickBtns.appendChild(b);
 }
 
+for (const btn of frShapeRow.querySelectorAll('button')) {
+	btn.onclick = () => {
+		activeFraming().shape = btn.dataset.val;
+		syncFramingUi();
+		persistUploads();
+	};
+}
+
+for (const btn of frFitRow.querySelectorAll('button')) {
+	btn.onclick = () => {
+		activeFraming().fit = btn.dataset.val;
+		syncFramingUi();
+		persistUploads();
+	};
+}
+
+frAutoTrim.onchange = () => {
+	activeFraming().autoTrim = frAutoTrim.checked;
+	syncFramingUi();
+	persistUploads();
+};
+
+frZoom.oninput = () => {
+	activeFraming().zoom = Number(frZoom.value);
+	syncFramingUi();
+};
+frZoom.onchange = () => persistUploads();
+
+frReset.onclick = () => {
+	const fr = activeFraming();
+	Object.assign(fr, DEFAULT_FRAMING());
+	syncFramingUi();
+	persistUploads();
+};
+
+let dragStart = null;
+frDragStage.addEventListener('pointerdown', (ev) => {
+	frDragStage.setPointerCapture(ev.pointerId);
+	frDragStage.classList.add('dragging');
+	const fr = activeFraming();
+	dragStart = {
+		x: ev.clientX,
+		y: ev.clientY,
+		ox: fr.offsetX,
+		oy: fr.offsetY,
+	};
+});
+frDragStage.addEventListener('pointermove', (ev) => {
+	if (!dragStart) return;
+	const fr = activeFraming();
+	fr.offsetX = Math.max(-0.5, Math.min(0.5, dragStart.ox + (ev.clientX - dragStart.x) / 128));
+	fr.offsetY = Math.max(-0.5, Math.min(0.5, dragStart.oy + (ev.clientY - dragStart.y) / 128));
+	syncFramingUi();
+});
+const endDrag = () => {
+	if (!dragStart) return;
+	dragStart = null;
+	frDragStage.classList.remove('dragging');
+	persistUploads();
+};
+frDragStage.addEventListener('pointerup', endDrag);
+frDragStage.addEventListener('pointercancel', endDrag);
+
+copyJsonBtn.onclick = async () => {
+	try {
+		await navigator.clipboard.writeText(descriptorJson.textContent || '');
+		copyJsonBtn.textContent = 'Copied ✓';
+		setTimeout(() => {
+			copyJsonBtn.textContent = 'Copy';
+		}, 1400);
+	} catch {
+		return;
+	}
+};
+
 toggleIngestBtn.onclick = () => {
 	const open = !ingestBox.classList.contains('open');
 	ingestBox.classList.toggle('open', open);
@@ -669,7 +1002,8 @@ const ingestFile = async (file) => {
 	ingestStatus.textContent = `Loading ${name}...`;
 	const reader = new FileReader();
 	reader.onload = async () => {
-		const dataUrl = String(reader.result);
+		const rawUrl = String(reader.result);
+		const dataUrl = await compressForStorage(rawUrl, 768);
 		const id = `upload-${Date.now()}`;
 		const newAvatar = {
 			id,
@@ -678,6 +1012,8 @@ const ingestFile = async (file) => {
 			thumbUrl: dataUrl,
 			sourceUrl: dataUrl,
 			imageUrl: dataUrl,
+			faceMode: 'original',
+			framing: DEFAULT_FRAMING(),
 			isOnboarding: true,
 			onboardMessage: 'Starting Vision onboarding...',
 			parts: [],
@@ -805,6 +1141,8 @@ fetch('./assets/gen/rig.json')
 			thumbUrl: './assets/gen/source.webp',
 			sourceUrl: './assets/gen/source.webp',
 			puppet: rig,
+			faceMode: 'original',
+			framing: DEFAULT_FRAMING(),
 			parts: GEN_CHARACTER_PARTS,
 			artifacts: GEN_ARTIFACTS,
 			enabledParts: {
@@ -815,6 +1153,11 @@ fetch('./assets/gen/rig.json')
 				holo: true,
 			},
 		});
+		for (const saved of loadStoredUploads()) {
+			customAvatars.push(saved);
+		}
 		renderCustomList();
 		renderAll();
+		const h = (location.hash || '').replace('#', '');
+		if (h === 'framing' || h === 'stage' || h === 'breakdown') setView(h);
 	});

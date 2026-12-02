@@ -1,3 +1,5 @@
+import { createEntity } from './entity-player.js';
+
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 
@@ -581,6 +583,50 @@ const pickMip = (chain, targetPx) => {
 	return chosen;
 };
 
+const measureOpaqueBounds = (img) => {
+	const fallback = { minX: 0, maxX: 1, minY: 0, maxY: 1 };
+	try {
+		const natW = img.naturalWidth || img.width || 1;
+		const natH = img.naturalHeight || img.height || 1;
+		const maxDim = 160;
+		const sc = Math.min(1, maxDim / Math.max(natW, natH));
+		const w = Math.max(16, Math.round(natW * sc));
+		const h = Math.max(16, Math.round(natH * sc));
+		const cv = document.createElement('canvas');
+		cv.width = w;
+		cv.height = h;
+		const ctx = cv.getContext('2d', { willReadFrequently: true });
+		if (!ctx) return fallback;
+		ctx.drawImage(img, 0, 0, w, h);
+		const d = ctx.getImageData(0, 0, w, h).data;
+		let minX = w;
+		let maxX = -1;
+		let minY = h;
+		let maxY = -1;
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				if (d[(y * w + x) * 4 + 3] > 20) {
+					if (x < minX) minX = x;
+					if (x > maxX) maxX = x;
+					if (y < minY) minY = y;
+					if (y > maxY) maxY = y;
+				}
+			}
+		}
+		if (maxX <= minX || maxY <= minY) return fallback;
+		const padX = Math.max(1, Math.round(w * 0.015));
+		const padY = Math.max(1, Math.round(h * 0.015));
+		return {
+			minX: clamp((minX - padX) / w, 0, 0.45),
+			maxX: clamp((maxX + 1 + padX) / w, 0.55, 1),
+			minY: clamp((minY - padY) / h, 0, 0.45),
+			maxY: clamp((maxY + 1 + padY) / h, 0.55, 1),
+		};
+	} catch {
+		return fallback;
+	}
+};
+
 export const createImageEntity = (container, spec, options = {}) => {
 	const rig = spec.imageRig || {};
 	const accentRgb = hexToRgb(rig.accent || '#22d3ee');
@@ -592,6 +638,18 @@ export const createImageEntity = (container, spec, options = {}) => {
 	let reducedMotion = !!options.reducedMotion;
 	let explicitGaze = null;
 	let enabledParts = { ...(rig.enabledParts || {}) };
+	let faceMode = rig.faceMode || 'original';
+	let framing = {
+		fit: spec.framing?.fit || 'contain',
+		autoTrim: spec.framing?.autoTrim !== false,
+		zoom: Number.isFinite(spec.framing?.zoom) ? spec.framing.zoom : 1,
+		offsetX: Number.isFinite(spec.framing?.offsetX) ? spec.framing.offsetX : 0,
+		offsetY: Number.isFinite(spec.framing?.offsetY) ? spec.framing.offsetY : 0,
+	};
+	let contentBounds = { minX: 0, maxX: 1, minY: 0, maxY: 1 };
+	let faceCoreHost = null;
+	let faceCoreKind = null;
+	let faceCoreEntity = null;
 	let pointerTarget = [0, 0];
 	let pointer = [0, 0];
 	let stagePad = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -756,6 +814,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 			if (destroyed) return;
 			loadedImg = img;
 			imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+			contentBounds = measureOpaqueBounds(img);
 			try {
 				mipChain = buildMipChain(img);
 			} catch {
@@ -863,13 +922,95 @@ export const createImageEntity = (container, spec, options = {}) => {
 		window.addEventListener('pointermove', onPointerMove, { passive: true });
 	}
 
+	const ensureFaceCore = (kind) => {
+		if (faceCoreEntity && faceCoreKind === kind) return faceCoreEntity;
+		if (faceCoreEntity) {
+			faceCoreEntity.destroy();
+			faceCoreEntity = null;
+		}
+		if (!faceCoreHost) {
+			faceCoreHost = document.createElement('div');
+			faceCoreHost.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:160px;height:160px;pointer-events:none;opacity:0;';
+			document.body.appendChild(faceCoreHost);
+		}
+		faceCoreKind = kind;
+		faceCoreEntity = createEntity(
+			faceCoreHost,
+			{ kind, onDark: true, skin: 'live', eyes: false, faceFill: 'open', seed: 101 },
+			{ activity, mood, framing: 'thumb', reducedMotion },
+		);
+		return faceCoreEntity;
+	};
+
+	const destroyFaceCore = () => {
+		if (faceCoreEntity) {
+			faceCoreEntity.destroy();
+			faceCoreEntity = null;
+			faceCoreKind = null;
+		}
+		if (faceCoreHost) {
+			faceCoreHost.remove();
+			faceCoreHost = null;
+		}
+	};
+
+	const computePlacement = () => {
+		const b = framing.autoTrim ? contentBounds : { minX: 0, maxX: 1, minY: 0, maxY: 1 };
+		const bw = Math.max(0.18, b.maxX - b.minX);
+		const bh = Math.max(0.18, b.maxY - b.minY);
+		const bCx = (b.minX + b.maxX) * 0.5;
+		const bCy = (b.minY + b.maxY) * 0.5;
+		const contentW = bw * imgAspect;
+		const contentH = bh;
+		const hasPad = stagePad.top > 0 || stagePad.bottom > 0 || stagePad.left > 0 || stagePad.right > 0;
+		const padFactor = hasPad ? 0.94 : 0.98;
+		const scaleH = (boxH * padFactor) / Math.max(0.01, contentH);
+		const scaleW = (boxW * padFactor) / Math.max(0.01, contentW);
+		const baseH =
+			framing.fit === 'cover'
+				? Math.max(scaleH, scaleW)
+				: framing.fit === 'fill'
+					? (scaleH + scaleW) * 0.52
+					: Math.min(scaleH, scaleW);
+		const drawH = baseH * framing.zoom;
+		const drawW = drawH * imgAspect;
+		const boxCx = stagePad.left + boxW * 0.5 + framing.offsetX * boxW;
+		const boxCy = stagePad.top + boxH * 0.5 + framing.offsetY * boxH;
+		const imgCenterX = boxCx - (bCx - 0.5) * drawW;
+		const imgCenterY = boxCy - (bCy - 0.5) * drawH;
+		const imgLeft = imgCenterX - drawW * 0.5;
+		const imgTop = imgCenterY - drawH * 0.5;
+		const ndcScale = (drawH / Math.max(1, stageH)) * 2.0;
+		const centerX = (imgCenterX / Math.max(1, stageW)) * 2.0 - 1.0;
+		const centerY = 1.0 - (imgCenterY / Math.max(1, stageH)) * 2.0;
+		return { drawW, drawH, imgLeft, imgTop, imgCenterX, imgCenterY, ndcScale, centerX, centerY };
+	};
+
 	const drawVisor = (t, activeMood, oneShotKind, oneShotProg) => {
 		if (!vCtx || !gl || !visorTex || !rig.visor) return;
+		if (faceMode === 'original') return;
 		const ctx = vCtx;
 		const w = 256;
 		const h = 256;
 		const cx = 128;
 		const cy = 128;
+
+		if (faceMode === 'liquid' || faceMode === 'glass') {
+			ctx.fillStyle = '#03080e';
+			ctx.fillRect(0, 0, w, h);
+			const core = ensureFaceCore(faceMode);
+			const coreCanvas = faceCoreHost?.querySelector('canvas');
+			if (core && coreCanvas && coreCanvas.width > 0 && coreCanvas.height > 0) {
+				ctx.drawImage(coreCanvas, 0, 0, coreCanvas.width, coreCanvas.height, -12, -12, w + 24, h + 24);
+			}
+			gl.activeTexture(gl.TEXTURE1);
+			gl.bindTexture(gl.TEXTURE_2D, visorTex);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
+			gl.generateMipmap(gl.TEXTURE_2D);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+			return;
+		}
 
 		const bg = ctx.createRadialGradient(cx - 18, cy - 22, 12, cx, cy, 128);
 		bg.addColorStop(0, '#10232b');
@@ -877,6 +1018,91 @@ export const createImageEntity = (container, spec, options = {}) => {
 		bg.addColorStop(1, '#030608');
 		ctx.fillStyle = bg;
 		ctx.fillRect(0, 0, w, h);
+
+		const gx = pointer[0] * 16;
+		const gy = pointer[1] * 12;
+		const mainHex = rgbToHex(accentRgb[0], accentRgb[1], accentRgb[2]);
+		const brightHex = rgbToHex(
+			Math.min(255, accentRgb[0] + 68),
+			Math.min(255, accentRgb[1] + 54),
+			Math.min(255, accentRgb[2] + 44),
+		);
+
+		if (faceMode === 'hud') {
+			ctx.save();
+			ctx.translate(cx + gx * 0.45, cy + gy * 0.45);
+			ctx.shadowColor = activity === 'done' ? '#10b981' : activity === 'error' ? '#f43f5e' : mainHex;
+			ctx.shadowBlur = 16;
+			if (activity === 'sleeping') {
+				ctx.strokeStyle = rgbaStr(accentRgb, 0.34);
+				ctx.lineWidth = 4;
+				ctx.beginPath();
+				ctx.arc(0, 0, 56 + Math.sin(t * 1.1) * 4, 0, Math.PI * 2);
+				ctx.stroke();
+			} else if (activity === 'done') {
+				ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+				ctx.lineWidth = 5;
+				ctx.beginPath();
+				ctx.arc(0, 0, 74, 0, Math.PI * 2);
+				ctx.stroke();
+				ctx.strokeStyle = '#6ee7b7';
+				ctx.lineWidth = 14;
+				ctx.lineCap = 'round';
+				ctx.lineJoin = 'round';
+				ctx.beginPath();
+				ctx.moveTo(-34, 4);
+				ctx.lineTo(-8, 28);
+				ctx.lineTo(38, -24);
+				ctx.stroke();
+			} else if (activity === 'searching') {
+				ctx.strokeStyle = rgbaStr(accentRgb, 0.34);
+				ctx.lineWidth = 3;
+				ctx.beginPath();
+				ctx.arc(0, 0, 76, 0, Math.PI * 2);
+				ctx.arc(0, 0, 42, 0, Math.PI * 2);
+				ctx.stroke();
+				const sweep = t * 3.4;
+				ctx.strokeStyle = brightHex;
+				ctx.lineWidth = 4.5;
+				ctx.beginPath();
+				ctx.moveTo(0, 0);
+				ctx.lineTo(Math.cos(sweep) * 76, Math.sin(sweep) * 76);
+				ctx.stroke();
+			} else if (activity === 'error') {
+				ctx.strokeStyle = '#fb7185';
+				ctx.lineWidth = 7;
+				ctx.setLineDash([22, 14]);
+				ctx.beginPath();
+				ctx.arc(0, 0, 62, t * 2, t * 2 + Math.PI * 2);
+				ctx.stroke();
+			} else {
+				ctx.strokeStyle = rgbaStr(accentRgb, 0.34);
+				ctx.lineWidth = 3;
+				ctx.beginPath();
+				ctx.arc(0, 0, 72, 0, Math.PI * 2);
+				ctx.stroke();
+				ctx.strokeStyle = brightHex;
+				ctx.lineWidth = 4.5;
+				ctx.beginPath();
+				ctx.arc(0, 0, 72, t * 1.3, t * 1.3 + 1.35);
+				ctx.stroke();
+				for (let i = 0; i < 5; i++) {
+					const amp = 14 + Math.abs(Math.sin(t * (activity === 'working' ? 8 : 3.2) + i * 1.1)) * (activity === 'working' ? 42 : 24);
+					ctx.fillStyle = brightHex;
+					ctx.beginPath();
+					ctx.roundRect((i - 2) * 18 - 4, -amp * 0.5, 8, amp, 4);
+					ctx.fill();
+				}
+			}
+			ctx.restore();
+			gl.activeTexture(gl.TEXTURE1);
+			gl.bindTexture(gl.TEXTURE_2D, visorTex);
+			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
+			gl.generateMipmap(gl.TEXTURE_2D);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+			return;
+		}
 
 		ctx.strokeStyle = rgbaStr(accentRgb, 0.08);
 		ctx.lineWidth = 1;
@@ -886,15 +1112,6 @@ export const createImageEntity = (container, spec, options = {}) => {
 			ctx.lineTo(w, y);
 			ctx.stroke();
 		}
-
-		const gx = pointer[0] * 18;
-		const gy = pointer[1] * 14;
-		const mainHex = rgbToHex(accentRgb[0], accentRgb[1], accentRgb[2]);
-		const brightHex = rgbToHex(
-			Math.min(255, accentRgb[0] + 68),
-			Math.min(255, accentRgb[1] + 54),
-			Math.min(255, accentRgb[2] + 44),
-		);
 
 		if (oneShotKind === 'confused' || activeMood === 'confused') {
 			ctx.save();
@@ -1127,21 +1344,12 @@ export const createImageEntity = (container, spec, options = {}) => {
 			ctx.shadowColor = mainHex;
 			ctx.shadowBlur = 24;
 			const open = Math.max(0.08, 1 - blinkState);
-			const eyeH = (26 + pulseEnergy * 5) * open;
+			const eyeH = (42 + pulseEnergy * 6) * open;
 			ctx.fillStyle = brightHex;
 			ctx.beginPath();
-			ctx.ellipse(-36, -4, 18, eyeH, 0, 0, Math.PI * 2);
+			ctx.roundRect(-56, -2 - eyeH * 0.5, 34, eyeH, 17);
+			ctx.roundRect(22, -2 - eyeH * 0.5, 34, eyeH, 17);
 			ctx.fill();
-			ctx.beginPath();
-			ctx.ellipse(36, -4, 18, eyeH, 0, 0, Math.PI * 2);
-			ctx.fill();
-			if (open > 0.35) {
-				ctx.fillStyle = '#ffffff';
-				ctx.beginPath();
-				ctx.arc(-30, -13, 6, 0, Math.PI * 2);
-				ctx.arc(42, -13, 6, 0, Math.PI * 2);
-				ctx.fill();
-			}
 			if (pulseEnergy > 0.15) {
 				for (let i = 0; i < 5; i++) {
 					const amp = (8 + pulseEnergy * 22) * (0.6 + 0.4 * Math.sin(t * 14 + i * 1.4));
@@ -1175,12 +1383,11 @@ export const createImageEntity = (container, spec, options = {}) => {
 		const r = Math.min(boxW, boxH) * 0.5;
 		const scale = Math.max(0.65, r / 36);
 
-		const fitH = boxH * 0.94;
-		const fitW = fitH * imgAspect;
-		const drawW = fitW > boxW * 0.94 ? boxW * 0.94 : fitW;
-		const drawH = drawW / Math.max(0.01, imgAspect);
-		const imgLeft = cx - drawW * 0.5;
-		const imgTop = cy - drawH * 0.5;
+		const place = computePlacement();
+		const drawW = place.drawW;
+		const drawH = place.drawH;
+		const imgLeft = place.imgLeft;
+		const imgTop = place.imgTop;
 
 		fxCtx.save();
 
@@ -1480,17 +1687,18 @@ export const createImageEntity = (container, spec, options = {}) => {
 			gl.clear(gl.COLOR_BUFFER_BIT);
 
 			const stageAspect = stageW / Math.max(1, stageH);
-			const fitScaleH = (boxH * 0.94) / Math.max(1, stageH);
-			const fitScaleW = (boxW * 0.94) / Math.max(1, stageH * imgAspect);
-			const ndcScale = Math.min(fitScaleH, fitScaleW) * 2.0;
-			const centerX = ((stagePad.left + boxW * 0.5) / Math.max(1, stageW)) * 2.0 - 1.0;
-			const centerY = 1.0 - ((stagePad.top + boxH * 0.5) / Math.max(1, stageH)) * 2.0;
+			const place = computePlacement();
+			const ndcScale = place.ndcScale;
+			const centerX = place.centerX;
+			const centerY = place.centerY;
 
 			const headPart = findPart('head');
 			const handsPart = findPart('hands_typing') || findPart('arm_left') || findPart('arm_right');
 			const holoArt = findArtifacts('floating_prop')[0];
 			const activeHolo = holoArt ? holoArt.bbox : rig.holo && isPartOn({ id: 'floating-prop' }) ? rig.holo : null;
-			const activeVisor = rig.visor && isPartOn({ id: 'visor' }) ? rig.visor : null;
+			const visorPart = Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === 'visor') : null;
+			const isVisorOn = visorPart ? isPartOn(visorPart) : isPartOn({ id: 'visor' });
+			const activeVisor = rig.visor && isVisorOn && faceMode !== 'original' ? rig.visor : null;
 			const torsoPart = Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === 'torso') : null;
 			const isTorsoEnabled = torsoPart ? isPartOn(torsoPart) : true;
 
@@ -1561,12 +1769,11 @@ export const createImageEntity = (container, spec, options = {}) => {
 			const sy = ch / Math.max(1, stageH);
 			fallbackCtx.setTransform(sx, 0, 0, sy, 0, 0);
 			fallbackCtx.clearRect(0, 0, stageW, stageH);
-			const fitH = boxH * 0.94;
-			const fitW = fitH * imgAspect;
-			const drawW = fitW > boxW * 0.94 ? boxW * 0.94 : fitW;
-			const drawH = drawW / Math.max(0.01, imgAspect);
-			const pivotX = stagePad.left + boxW * 0.5;
-			const pivotY = stagePad.top + boxH * 0.5 + drawH * 0.36;
+			const place = computePlacement();
+			const drawW = place.drawW;
+			const drawH = place.drawH;
+			const pivotX = place.imgCenterX;
+			const pivotY = place.imgTop + drawH * 0.86;
 			fallbackCtx.save();
 			fallbackCtx.imageSmoothingEnabled = true;
 			fallbackCtx.imageSmoothingQuality = 'high';
@@ -1611,11 +1818,22 @@ export const createImageEntity = (container, spec, options = {}) => {
 			if (patch.enabledParts && typeof patch.enabledParts === 'object') {
 				enabledParts = { ...enabledParts, ...patch.enabledParts };
 			}
+			if (patch.faceMode !== undefined) {
+				faceMode = patch.faceMode || 'original';
+				if (faceMode !== 'liquid' && faceMode !== 'glass') destroyFaceCore();
+			}
+			if (patch.framing && typeof patch.framing === 'object') {
+				framing = { ...framing, ...patch.framing };
+			}
 			if (patch.activity && patch.activity !== activity) {
 				activity = patch.activity;
 				stateEnteredAt = performance.now() * 0.001;
+				faceCoreEntity?.set?.({ activity });
 			}
-			if (patch.mood !== undefined) mood = patch.mood;
+			if (patch.mood !== undefined) {
+				mood = patch.mood;
+				faceCoreEntity?.set?.({ mood });
+			}
 			if (patch.gaze !== undefined) {
 				explicitGaze = Array.isArray(patch.gaze) && patch.gaze.length === 2 ? patch.gaze : null;
 			}
@@ -1624,6 +1842,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 		play: (name) => {
 			oneShot = name;
 			oneShotStart = performance.now() * 0.001;
+			faceCoreEntity?.play?.(name);
 			if (reducedMotion) renderFrame(performance.now() * 0.001);
 		},
 		pulse: (kind) => {
@@ -1655,6 +1874,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 			destroyed = true;
 			if (rafId) cancelAnimationFrame(rafId);
 			if (typeof window !== 'undefined') window.removeEventListener('pointermove', onPointerMove);
+			destroyFaceCore();
 			stage.remove();
 		},
 	};

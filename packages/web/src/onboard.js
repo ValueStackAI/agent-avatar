@@ -95,8 +95,12 @@ const toDownscaledDataUrl = async (source, maxDim = 768) => {
 	cv.width = w;
 	cv.height = h;
 	const ctx = cv.getContext('2d');
+	ctx.fillStyle = '#e2e8f0';
+	ctx.fillRect(0, 0, w, h);
+	ctx.imageSmoothingEnabled = true;
+	ctx.imageSmoothingQuality = 'high';
 	ctx.drawImage(img, 0, 0, w, h);
-	const dataUrl = cv.toDataURL('image/jpeg', 0.86);
+	const dataUrl = cv.toDataURL('image/jpeg', 0.88);
 	const comma = dataUrl.indexOf(',');
 	return {
 		mimeType: 'image/jpeg',
