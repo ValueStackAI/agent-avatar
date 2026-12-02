@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Avatar Studio — Character Breakdown &amp; Live Stage</title>
+<title>Agent Avatar Studio — Image Onboarding &amp; Live Stage</title>
 <style>
 :root {
 	--bg: #0b0d11;
@@ -57,38 +57,83 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .ingest-box.open { display: flex; }
 .text-input { width: 100%; background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; color: var(--text); font: inherit; font-size: 12px; }
 .text-input:focus { outline: none; border-color: var(--accent); }
-.report-card { background: #090b10; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 11px; line-height: 1.5; color: #cbd5e1; }
 
-.main-wrap { display: flex; flex-direction: column; height: 100vh; overflow-y: auto; background: var(--stage-bg); color: var(--card-text); }
-.stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--card-border); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 30; }
+.main-wrap { display: flex; flex-direction: column; height: 100vh; overflow-y: auto; background: var(--stage-bg); color: var(--card-text); position: relative; }
+.stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 20px; border-bottom: 1px solid var(--card-border); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 30; }
+.bar-right { display: flex; align-items: center; gap: 8px; }
 .tab-group { display: inline-flex; background: rgba(100,116,139,0.14); border-radius: 9px; padding: 3px; gap: 3px; }
 .tab-btn { border: 0; background: transparent; color: var(--card-muted); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 7px; cursor: pointer; }
 .tab-btn.active { background: var(--card-bg); color: var(--card-text); box-shadow: 0 1px 3px rgba(15,23,42,0.12); }
 
-.view-panel { padding: 18px 22px 26px; display: flex; flex-direction: column; gap: 16px; max-width: 920px; width: 100%; margin: 0 auto; }
+.key-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--card-border); background: var(--card-bg); color: var(--card-text); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+.key-dot { width: 7px; height: 7px; border-radius: 999px; background: #f59e0b; }
+.key-dot.ok { background: #10b981; }
+.key-popover { display: none; position: sticky; top: 52px; z-index: 29; margin: 10px 22px 0; max-width: 920px; align-self: center; width: calc(100% - 44px); background: var(--card-bg); border: 1px solid rgba(8,145,178,0.35); border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 28px -12px rgba(15,23,42,0.22); gap: 8px; flex-direction: column; }
+.key-popover.open { display: flex; }
+.key-row { display: flex; gap: 8px; align-items: center; }
+.key-input { flex: 1; border: 1px solid var(--card-border); background: rgba(148,163,184,0.08); color: var(--card-text); border-radius: 8px; padding: 7px 10px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.key-input:focus { outline: none; border-color: #0891b2; }
+.key-note { font-size: 11px; color: var(--card-muted); }
+
+.view-panel { padding: 16px 22px 26px; display: flex; flex-direction: column; gap: 14px; max-width: 940px; width: 100%; margin: 0 auto; }
 .view-panel.hidden { display: none; }
 
-.breakdown-grid { display: grid; grid-template-columns: 168px 1fr 204px; gap: 12px; align-items: stretch; }
-.b-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 2px 10px -6px rgba(15,23,42,0.12); }
-.b-step { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0891b2; }
-.b-title { font-size: 12.5px; font-weight: 650; color: var(--card-text); }
-.source-frame { flex: 1; display: flex; align-items: center; justify-content: center; background: rgba(148,163,184,0.08); border-radius: 10px; padding: 8px; min-height: 170px; }
-.source-frame img { max-width: 100%; max-height: 176px; object-fit: contain; }
+.onboard-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; background: linear-gradient(90deg, rgba(8,145,178,0.12), rgba(56,189,248,0.06)); border: 1px solid rgba(8,145,178,0.28); border-radius: 12px; padding: 10px 14px; }
+.onboard-banner.visible { display: flex; }
+.onboard-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.scan-spinner { width: 16px; height: 16px; border-radius: 999px; border: 2px solid rgba(8,145,178,0.25); border-top-color: #0891b2; animation: spin 750ms linear infinite; flex-shrink: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.onboard-stage-text { font-size: 12.5px; font-weight: 600; color: var(--card-text); }
+.onboard-sub { font-size: 11px; color: var(--card-muted); }
 
-.parts-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; flex: 1; }
+.breakdown-grid { display: grid; grid-template-columns: 205px 1fr 224px; gap: 12px; align-items: stretch; }
+.b-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 2px 10px -6px rgba(15,23,42,0.12); position: relative; overflow: hidden; }
+.b-step { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0891b2; display: flex; align-items: center; justify-content: space-between; }
+.b-title { font-size: 12.5px; font-weight: 650; color: var(--card-text); }
+.b-summary { font-size: 11px; color: var(--card-muted); line-height: 1.4; }
+
+.source-frame { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; background: rgba(148,163,184,0.08); border-radius: 10px; padding: 8px; min-height: 186px; overflow: hidden; }
+.source-img-wrap { position: relative; display: inline-flex; max-width: 100%; max-height: 190px; }
+.source-img-wrap img { display: block; max-width: 100%; max-height: 184px; object-fit: contain; border-radius: 6px; }
+.callout-layer { position: absolute; inset: 0; pointer-events: none; }
+.callout-box { position: absolute; border: 1.5px dashed rgba(8,145,178,0.75); background: rgba(34,211,238,0.10); border-radius: 5px; transition: all 140ms ease; }
+.callout-box.artifact { border-color: rgba(217,119,6,0.78); background: rgba(251,191,36,0.10); }
+.callout-box.highlight { border-style: solid; border-width: 2px; background: rgba(34,211,238,0.24); box-shadow: 0 0 0 2px rgba(8,145,178,0.25); z-index: 4; }
+.callout-box.artifact.highlight { background: rgba(251,191,36,0.24); box-shadow: 0 0 0 2px rgba(217,119,6,0.25); }
+.callout-tag { position: absolute; top: -16px; left: 0; font-size: 9px; font-weight: 700; background: #0f172a; color: #fff; padding: 1px 5px; border-radius: 4px; white-space: nowrap; opacity: 0; transition: opacity 120ms ease; }
+.callout-box.highlight .callout-tag { opacity: 1; }
+
+.scan-overlay { display: none; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, transparent 20%, rgba(34,211,238,0.18) 50%, transparent 80%); background-size: 220% 100%; animation: shimmerSlide 1.35s ease-in-out infinite; }
+.scan-overlay.active { display: block; }
+.scan-beam { position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, #22d3ee, #ffffff, #22d3ee, transparent); box-shadow: 0 0 14px 3px rgba(34,211,238,0.65); animation: scanSweep 1.6s ease-in-out infinite; }
+@keyframes scanSweep {
+	0% { top: 6%; opacity: 0.2; }
+	50% { top: 92%; opacity: 1; }
+	100% { top: 6%; opacity: 0.2; }
+}
+@keyframes shimmerSlide {
+	0% { background-position: 200% 0; }
+	100% { background-position: -200% 0; }
+}
+
+.shimmer-card { height: 56px; border-radius: 10px; background: linear-gradient(100deg, rgba(148,163,184,0.10) 25%, rgba(34,211,238,0.18) 50%, rgba(148,163,184,0.10) 75%); background-size: 240% 100%; animation: shimmerSlide 1.25s linear infinite; }
+
+.parts-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; flex: 1; align-content: start; }
 .part-tile { display: flex; align-items: center; gap: 9px; background: rgba(148,163,184,0.08); border: 1px solid var(--card-border); border-radius: 10px; padding: 7px 9px; cursor: pointer; transition: border-color 140ms, opacity 140ms; }
-.part-tile.off { opacity: 0.45; }
-.part-tile:hover { border-color: rgba(8,145,178,0.45); }
-.part-thumb { width: 42px; height: 42px; border-radius: 8px; background: rgba(15,23,42,0.05); object-fit: contain; padding: 3px; flex-shrink: 0; }
+.part-tile.off { opacity: 0.44; }
+.part-tile:hover { border-color: rgba(8,145,178,0.55); }
+.part-thumb { width: 42px; height: 42px; border-radius: 8px; background: rgba(15,23,42,0.06); object-fit: cover; flex-shrink: 0; }
+.part-thumb.contain { object-fit: contain; padding: 3px; }
 .part-meta { min-width: 0; flex: 1; }
 .part-name { font-size: 11.5px; font-weight: 650; color: var(--card-text); }
-.part-role { font-size: 10.5px; color: var(--card-muted); }
-.pill-toggle { font-size: 10px; font-weight: 650; padding: 2px 6px; border-radius: 999px; background: rgba(8,145,178,0.14); color: #0891b2; }
+.part-role { font-size: 10px; color: var(--card-muted); line-height: 1.3; }
+.pill-toggle { font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(8,145,178,0.14); color: #0891b2; flex-shrink: 0; }
 .part-tile.off .pill-toggle { background: rgba(100,116,139,0.16); color: var(--card-muted); }
 
 .artifact-col { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.empty-note { font-size: 11px; color: var(--card-muted); background: rgba(148,163,184,0.07); border: 1px dashed var(--card-border); border-radius: 10px; padding: 12px; line-height: 1.45; }
 
-.face-stage-grid { display: grid; grid-template-columns: 245px 1fr; gap: 12px; align-items: stretch; }
+.face-stage-grid { display: grid; grid-template-columns: 255px 1fr; gap: 12px; align-items: stretch; }
 .face-list { display: flex; flex-direction: column; gap: 6px; }
 .face-opt { display: flex; flex-direction: column; gap: 2px; text-align: left; background: rgba(148,163,184,0.08); border: 1px solid var(--card-border); border-radius: 10px; padding: 8px 10px; cursor: pointer; color: var(--card-text); transition: border-color 140ms, background 140ms; }
 .face-opt:hover { border-color: rgba(8,145,178,0.45); }
@@ -96,6 +141,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .face-opt-name { font-size: 12px; font-weight: 650; display: flex; align-items: center; justify-content: space-between; }
 .face-opt-desc { font-size: 10.5px; color: var(--card-muted); line-height: 1.35; }
 .face-tag { font-size: 9.5px; font-weight: 650; padding: 1px 6px; border-radius: 999px; background: rgba(8,145,178,0.14); color: #0891b2; }
+
+.plan-row { display: flex; flex-direction: column; gap: 5px; }
+.plan-item { font-size: 11px; line-height: 1.38; color: var(--card-muted); background: rgba(148,163,184,0.07); border-radius: 8px; padding: 6px 8px; }
+.plan-item b { color: var(--card-text); font-weight: 650; }
 
 .live-preview-box { display: flex; flex-direction: column; gap: 12px; justify-content: space-between; }
 .hero-row { display: flex; align-items: center; gap: 24px; width: 100%; padding: 10px 6px 4px; }
@@ -133,7 +182,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 	<aside class="panel">
 		<div class="brand">
 			<span>Agent Avatar Studio</span>
-			<span class="badge">Standalone</span>
+			<span class="badge">BYO Key</span>
 		</div>
 
 		<div>
@@ -143,14 +192,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 			</div>
 			<div id="custom-grid" class="grid-2"></div>
 			<div id="ingest-box" class="ingest-box">
-				<input id="ingest-name" class="text-input" type="text" placeholder="Avatar name (e.g. Nova)">
+				<input id="ingest-name" class="text-input" type="text" placeholder="Avatar name (e.g. Frank)">
 				<label class="btn accent" id="drop-zone" style="padding:10px 8px">
-					Drop or choose PNG / WebP
+					Drop or choose image
 					<input id="image-file" type="file" accept="image/png,image/webp,image/jpeg" hidden>
 				</label>
-				<div id="ingest-status" style="font-size:11px;color:var(--muted)">Assesses cutout, ground line, accent, visor, and props on upload.</div>
+				<div id="ingest-status" style="font-size:11px;color:var(--muted)">Runs Vision onboarding to detect archetype, character parts, desk/props &amp; animation plan.</div>
 			</div>
-			<div id="custom-details" style="display:none;flex-direction:column;gap:8px;margin-top:10px"></div>
 		</div>
 
 		<div>
@@ -172,49 +220,83 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 	<main class="main-wrap">
 		<div class="stage-bar">
 			<div class="tab-group" role="tablist">
-				<button id="tab-breakdown" class="tab-btn active" type="button">Character Breakdown</button>
+				<button id="tab-breakdown" class="tab-btn active" type="button">Image Onboarding</button>
 				<button id="tab-stage" class="tab-btn" type="button">Live Chat Stage</button>
 			</div>
-			<div class="tab-group">
-				<button id="theme-light" class="tab-btn active" type="button">Light</button>
-				<button id="theme-dark" class="tab-btn" type="button">Dark</button>
+			<div class="bar-right">
+				<button id="byo-key-btn" class="key-btn" type="button">
+					<span id="byo-key-dot" class="key-dot"></span>
+					<span id="byo-key-label">Add BYO Gemini Key</span>
+				</button>
+				<div class="tab-group">
+					<button id="theme-light" class="tab-btn active" type="button">Light</button>
+					<button id="theme-dark" class="tab-btn" type="button">Dark</button>
+				</div>
 			</div>
 		</div>
 
+		<div id="key-popover" class="key-popover">
+			<div class="b-title">Bring Your Own Gemini API Key (100% browser-direct, zero backend)</div>
+			<div class="key-row">
+				<input id="byo-key-input" class="key-input" type="password" placeholder="AIza...">
+				<button id="byo-key-save" class="qbtn accent" type="button">Save key</button>
+				<button id="byo-key-clear" class="qbtn" type="button">Clear</button>
+			</div>
+			<div class="key-note">Stored only in your browser's localStorage and sent straight to Google's Gemini Vision API to analyze uploaded agent scenes (desks, hands, monitors, coffee mugs, visors &amp; props).</div>
+		</div>
+
 		<section id="view-breakdown" class="view-panel">
+			<div id="onboard-banner" class="onboard-banner">
+				<div class="onboard-left">
+					<div id="onboard-spinner" class="scan-spinner"></div>
+					<div>
+						<div id="onboard-stage-text" class="onboard-stage-text">Analyzing uploaded image...</div>
+						<div id="onboard-sub" class="onboard-sub">Detecting character posture, animatable parts &amp; surrounding artifacts</div>
+					</div>
+				</div>
+				<button id="reanalyze-btn" class="qbtn" type="button" style="display:none">Re-analyze with Gemini</button>
+			</div>
+
 			<div class="breakdown-grid">
 				<div class="b-card">
-					<div class="b-step">1 · Uploaded Source</div>
-					<div class="b-title" id="bd-source-title">Gen (Original PNG)</div>
+					<div class="b-step"><span>1 · Uploaded Source</span><span id="bd-archetype-tag"></span></div>
+					<div class="b-title" id="bd-source-title">Gen</div>
 					<div class="source-frame">
-						<img id="bd-source-img" src="./assets/gen/source.webp" alt="Uploaded source avatar">
+						<div class="source-img-wrap">
+							<img id="bd-source-img" src="./assets/gen/source.webp" alt="Uploaded source avatar">
+							<div id="callout-layer" class="callout-layer"></div>
+						</div>
+						<div id="scan-overlay" class="scan-overlay">
+							<div class="scan-beam"></div>
+						</div>
 					</div>
+					<div id="bd-summary" class="b-summary"></div>
 				</div>
 
 				<div class="b-card">
-					<div class="b-step">2 · Teased-Apart Character Parts</div>
-					<div class="b-title">Toggle which body parts animate</div>
+					<div class="b-step">2 · Character Parts</div>
+					<div class="b-title">Hover to locate · click to toggle animation</div>
 					<div class="parts-list" id="bd-parts-list"></div>
 				</div>
 
 				<div class="b-card">
 					<div class="b-step">3 · Artifacts Around Agent</div>
-					<div class="b-title">Held &amp; floating props</div>
+					<div class="b-title">Screens, desk &amp; props</div>
 					<div class="artifact-col" id="bd-artifacts-list"></div>
 				</div>
 			</div>
 
 			<div class="face-stage-grid">
 				<div class="b-card">
-					<div class="b-step">4 · Choose Face Inside Visor</div>
-					<div class="b-title">Pick how the head aperture animates</div>
+					<div class="b-step" id="bd-col4-step">4 · Choose Face Inside Visor</div>
+					<div class="b-title" id="bd-col4-title">Pick how the head aperture animates</div>
 					<div class="face-list" id="face-chooser"></div>
 				</div>
 
 				<div class="b-card live-preview-box">
 					<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
 						<div>
-							<div class="b-step">5 · Live Assembled Preview</div>
+							<div class="b-step">5 · Live Preview</div>
 							<div class="b-title" id="bd-live-title">Gen · Original Artwork face</div>
 						</div>
 						<button id="bd-inspect-btn" class="qbtn" type="button">Inspect Layers</button>
@@ -224,7 +306,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 							<agent-avatar id="hero-bd" kind="puppet" style-preset="live" size="230" theme="light"></agent-avatar>
 						</div>
 						<div class="stage-card" id="bd-bubble" data-message-branding="studio">
-							<div class="bubble">Switch face modes on the left, toggle individual character parts above, or click <b>Nudge</b> to test how Gen acts beside a message.</div>
+							<div class="bubble">Upload any agent image with <b>+ Upload</b> to run Vision onboarding, toggle detected parts above, or click <b>Nudge</b> to test bubble interaction.</div>
 							<div class="bubble-meta" id="bd-status-meta">Face: Original Artwork · All parts active</div>
 						</div>
 					</div>
@@ -242,7 +324,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 						<agent-avatar id="hero" kind="puppet" style-preset="live" size="240" theme="light"></agent-avatar>
 					</div>
 					<div class="stage-card" id="message-bubble" data-message-branding="studio">
-						<div class="bubble">I checked 42 pipeline specs and caught 3 schema drifts before tomorrow's deploy. Click Nudge to watch the hand knock on this bubble.</div>
+						<div class="bubble">I checked 42 pipeline specs and caught 3 schema drifts before tomorrow's deploy. Click Nudge to watch the avatar interact with this bubble.</div>
 						<div class="bubble-meta" id="status-meta">Gen · articulated 5-layer rig (@agent-avatar/web)</div>
 					</div>
 				</div>

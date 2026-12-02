@@ -322,6 +322,12 @@ const VS_SRC = `
 	uniform float uTabletLift;
 	uniform float uHasHolo;
 	uniform vec4 uHoloRect;
+	uniform float uHasHead;
+	uniform vec4 uHeadRect;
+	uniform float uHasHands;
+	uniform vec4 uHandsRect;
+	uniform float uTypingPulse;
+	uniform float uIsSeated;
 	uniform vec2 uGaze;
 
 	void main() {
@@ -329,10 +335,23 @@ const VS_SRC = `
 		float u = aUv.x;
 		float v = aUv.y;
 
-		float gY = clamp(uGroundY, 0.62, 0.96);
-		float spine = 1.0 - smoothstep(gY - 0.34, gY, v);
-		float upper = 1.0 - smoothstep(0.14, 0.56, v);
-		float chest = smoothstep(0.18, 0.40, v) * (1.0 - smoothstep(0.54, gY - 0.08, v));
+		float gY = clamp(uGroundY, 0.45, 0.96);
+		float spine = uIsSeated > 0.5
+			? (1.0 - smoothstep(max(0.28, gY - 0.24), gY, v)) * 0.58
+			: (1.0 - smoothstep(gY - 0.34, gY, v));
+		float upper = uHasHead > 0.5
+			? smoothstep(uHeadRect.x - 0.06, uHeadRect.x + 0.04, u)
+				* (1.0 - smoothstep(uHeadRect.x + uHeadRect.z - 0.04, uHeadRect.x + uHeadRect.z + 0.06, u))
+				* smoothstep(uHeadRect.y - 0.06, uHeadRect.y + 0.04, v)
+				* (1.0 - smoothstep(uHeadRect.y + uHeadRect.w - 0.04, uHeadRect.y + uHeadRect.w + 0.06, v))
+			: (1.0 - smoothstep(0.14, 0.56, v));
+		float chest = smoothstep(0.18, 0.40, v) * (1.0 - smoothstep(0.54, max(0.58, gY - 0.06), v));
+
+		float handsW = uHasHands
+			* smoothstep(uHandsRect.x - 0.04, uHandsRect.x + 0.03, u)
+			* (1.0 - smoothstep(uHandsRect.x + uHandsRect.z - 0.03, uHandsRect.x + uHandsRect.z + 0.04, u))
+			* smoothstep(uHandsRect.y - 0.04, uHandsRect.y + 0.03, v)
+			* (1.0 - smoothstep(uHandsRect.y + uHandsRect.w - 0.03, uHandsRect.y + uHandsRect.w + 0.04, v));
 
 		float holoW = uHasHolo
 			* smoothstep(uHoloRect.x - 0.02, uHoloRect.x + 0.03, u)
@@ -352,18 +371,37 @@ const VS_SRC = `
 
 		vec2 p = vec2((u - 0.5) * uImgAspect, 0.5 - v);
 
-		p.x *= 1.0 + uBreath * 0.028 * chest + uSquash * 0.05 * spine;
-		p.y += uBreath * 0.016 * spine - uSquash * 0.034 * spine;
+		p.x *= 1.0 + uBreath * 0.024 * chest + uSquash * 0.042 * spine;
+		p.y += uBreath * 0.014 * spine - uSquash * 0.028 * spine;
 
-		float angle = (uBendX * 0.16 + uHeadTilt * 0.24 * upper) * spine;
+		float bodyAngle = (uBendX * 0.14) * spine;
 		vec2 pivot = vec2(0.0, 0.5 - gY);
 		vec2 rel = p - pivot;
-		float ca = cos(angle);
-		float sa = sin(angle);
+		float ca = cos(bodyAngle);
+		float sa = sin(bodyAngle);
 		p = pivot + vec2(rel.x * ca + rel.y * sa, -rel.x * sa + rel.y * ca);
 
-		p.x += (uBendX * 0.055 + uGaze.x * 0.032 * upper) * spine;
-		p.y += (uBendY * 0.050 - uGaze.y * 0.022 * upper) * spine;
+		if (uHasHead > 0.5) {
+			vec2 hp = vec2((uHeadRect.x + uHeadRect.z * 0.5 - 0.5) * uImgAspect, 0.5 - (uHeadRect.y + uHeadRect.w * 0.85));
+			float ha = (uHeadTilt * 0.22 + uGaze.x * 0.08) * upper;
+			vec2 hrel = p - hp;
+			float hca = cos(ha);
+			float hsa = sin(ha);
+			p = hp + vec2(hrel.x * hca + hrel.y * hsa, -hrel.x * hsa + hrel.y * hca);
+			p.x += uGaze.x * 0.022 * upper;
+			p.y += (uBendY * 0.032 - uGaze.y * 0.018) * upper;
+		} else {
+			float ha = (uHeadTilt * 0.22 * upper) * spine;
+			vec2 hrel = p - pivot;
+			float hca = cos(ha);
+			float hsa = sin(ha);
+			p = pivot + vec2(hrel.x * hca + hrel.y * hsa, -hrel.x * hsa + hrel.y * hca);
+			p.x += (uBendX * 0.045 + uGaze.x * 0.028 * upper) * spine;
+			p.y += (uBendY * 0.045 - uGaze.y * 0.020 * upper) * spine;
+		}
+
+		p.y += handsW * (uTypingPulse * 0.018);
+		p.x += handsW * (sin(u * 26.0) * uTypingPulse * 0.008);
 
 		p.x += holoW * (uHoloTilt * 0.018);
 		p.y += holoW * (uHoloLift * 0.030);
@@ -374,7 +412,7 @@ const VS_SRC = `
 		p.y += rightArmW * (uTabletLift * 0.026);
 		p.x -= rightArmW * (uTabletLift * 0.010);
 
-		vHighlight = clamp((p.x * 0.8 + p.y * 0.5 + 0.3) * spine, 0.0, 1.0);
+		vHighlight = clamp((p.x * 0.8 + p.y * 0.5 + 0.3) * max(spine, upper), 0.0, 1.0);
 
 		vec2 ndc = vec2((p.x * uScale) / uAspect + uOffset.x, p.y * uScale + uOffset.y);
 		gl_Position = vec4(ndc, 0.0, 1.0);
@@ -491,6 +529,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 	let mood = options.mood || 'neutral';
 	let reducedMotion = !!options.reducedMotion;
 	let explicitGaze = null;
+	let enabledParts = { ...(rig.enabledParts || {}) };
 	let pointerTarget = [0, 0];
 	let pointer = [0, 0];
 	let stagePad = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -608,6 +647,12 @@ export const createImageEntity = (container, spec, options = {}) => {
 			tabletLift: U('uTabletLift'),
 			hasHolo: U('uHasHolo'),
 			holoRect: U('uHoloRect'),
+			hasHead: U('uHasHead'),
+			headRect: U('uHeadRect'),
+			hasHands: U('uHasHands'),
+			handsRect: U('uHandsRect'),
+			typingPulse: U('uTypingPulse'),
+			isSeated: U('uIsSeated'),
 			gaze: U('uGaze'),
 			hasVisor: U('uHasVisor'),
 			visor: U('uVisor'),
@@ -1021,6 +1066,11 @@ export const createImageEntity = (container, spec, options = {}) => {
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
 	};
 
+	const isPartOn = (item) => (item?.id ? enabledParts[item.id] !== false : true);
+	const findPart = (role) => (Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === role && isPartOn(p)) : null);
+	const findArtifacts = (role) =>
+		Array.isArray(rig.artifacts) ? rig.artifacts.filter((a) => a.role === role && isPartOn(a)) : [];
+
 	const drawFx = (t, oneShotKind) => {
 		if (!fxCtx) return;
 		fxCtx.clearRect(0, 0, stageW, stageH);
@@ -1029,7 +1079,91 @@ export const createImageEntity = (container, spec, options = {}) => {
 		const r = Math.min(boxW, boxH) * 0.5;
 		const scale = Math.max(0.65, r / 36);
 
+		const fitH = boxH * 0.94;
+		const fitW = fitH * imgAspect;
+		const drawW = fitW > boxW * 0.94 ? boxW * 0.94 : fitW;
+		const drawH = drawW / Math.max(0.01, imgAspect);
+		const imgLeft = cx - drawW * 0.5;
+		const imgTop = cy - drawH * 0.5;
+
 		fxCtx.save();
+
+		for (const mon of findArtifacts('monitor_screen')) {
+			const b = mon.bbox;
+			const mx = imgLeft + b.x * drawW;
+			const my = imgTop + b.y * drawH;
+			const mw = b.w * drawW;
+			const mh = b.h * drawH;
+			if (activity === 'sleeping') {
+				fxCtx.fillStyle = 'rgba(4, 10, 18, 0.52)';
+				fxCtx.beginPath();
+				fxCtx.roundRect(mx, my, mw, mh, 3);
+				fxCtx.fill();
+			} else if (activity === 'thinking' || activity === 'working' || activity === 'searching') {
+				const pulse = 0.14 + 0.1 * Math.sin(t * (activity === 'working' ? 8.5 : 3.2));
+				const g = fxCtx.createRadialGradient(mx + mw * 0.5, my + mh * 0.5, 2, mx + mw * 0.5, my + mh * 0.5, Math.max(mw, mh) * 0.85);
+				g.addColorStop(0, rgbaStr(accentRgb, pulse * 1.4));
+				g.addColorStop(1, rgbaStr(accentRgb, 0));
+				fxCtx.fillStyle = g;
+				fxCtx.fillRect(mx - mw * 0.25, my - mh * 0.25, mw * 1.5, mh * 1.5);
+
+				const sy = my + ((t * (activity === 'working' ? 1.5 : 0.8)) % 1) * mh;
+				fxCtx.fillStyle = rgbaStr(accentRgb, 0.42);
+				fxCtx.fillRect(mx + mw * 0.1, sy, mw * 0.8, Math.max(1.5, mh * 0.06));
+			}
+		}
+
+		for (const cup of findArtifacts('coffee_steam')) {
+			if (activity === 'sleeping') continue;
+			const b = cup.bbox;
+			const sx = imgLeft + (b.x + b.w * 0.5) * drawW;
+			const sy = imgTop + b.y * drawH;
+			for (let i = 0; i < 3; i++) {
+				const p = (t * 0.35 + i / 3) % 1;
+				const wx = sx + Math.sin(p * 5 + i * 2) * 4 * scale + (i - 1) * 3 * scale;
+				const wy = sy - p * 18 * scale;
+				const a = Math.sin(p * Math.PI) * 0.42;
+				fxCtx.strokeStyle = `rgba(241, 245, 249, ${a.toFixed(2)})`;
+				fxCtx.lineWidth = 1.6 * scale;
+				fxCtx.lineCap = 'round';
+				fxCtx.beginPath();
+				fxCtx.moveTo(wx, wy + 4 * scale);
+				fxCtx.quadraticCurveTo(wx + 3 * scale, wy, wx - 1 * scale, wy - 4 * scale);
+				fxCtx.stroke();
+			}
+		}
+
+		for (const lamp of findArtifacts('desk_lamp')) {
+			const b = lamp.bbox;
+			const lx = imgLeft + (b.x + b.w * 0.5) * drawW;
+			const ly = imgTop + (b.y + b.h * 0.5) * drawH;
+			const lr = Math.max(b.w * drawW, b.h * drawH) * 0.95;
+			const glowA = activity === 'sleeping' ? 0.06 : 0.22 + 0.06 * Math.sin(t * 1.8);
+			const lg = fxCtx.createRadialGradient(lx, ly, 2, lx, ly, lr);
+			lg.addColorStop(0, `rgba(253, 224, 71, ${glowA.toFixed(2)})`);
+			lg.addColorStop(1, 'rgba(253, 224, 71, 0)');
+			fxCtx.fillStyle = lg;
+			fxCtx.beginPath();
+			fxCtx.arc(lx, ly, lr, 0, Math.PI * 2);
+			fxCtx.fill();
+		}
+
+		const typingPart = findPart('hands_typing');
+		if (typingPart && activity === 'working') {
+			const b = typingPart.bbox;
+			const hx = imgLeft + (b.x + b.w * 0.5) * drawW;
+			const hy = imgTop + b.y * drawH;
+			for (let i = 0; i < 3; i++) {
+				const p = (t * 1.8 + i / 3) % 1;
+				const kx = hx + (i - 1) * b.w * drawW * 0.28 + Math.sin(p * 6 + i) * 3 * scale;
+				const ky = hy - p * 14 * scale;
+				const alpha = Math.sin(p * Math.PI) * 0.85;
+				fxCtx.fillStyle = rgbaStr(accentRgb, alpha);
+				fxCtx.beginPath();
+				fxCtx.arc(kx, ky, 2.0 * scale, 0, Math.PI * 2);
+				fxCtx.fill();
+			}
+		}
 		if (activity === 'sleeping') {
 			const north = Math.min(r * 1.45, Math.max(20, stagePad.top * 0.62));
 			for (let i = 0; i < 3; i++) {
@@ -1245,30 +1379,58 @@ export const createImageEntity = (container, spec, options = {}) => {
 			const centerX = ((stagePad.left + boxW * 0.5) / Math.max(1, stageW)) * 2.0 - 1.0;
 			const centerY = 1.0 - ((stagePad.top + boxH * 0.5) / Math.max(1, stageH)) * 2.0;
 
+			const headPart = findPart('head');
+			const handsPart = findPart('hands_typing') || findPart('arm_left') || findPart('arm_right');
+			const holoArt = findArtifacts('floating_prop')[0];
+			const activeHolo = holoArt ? holoArt.bbox : rig.holo && isPartOn({ id: 'floating-prop' }) ? rig.holo : null;
+			const activeVisor = rig.visor && isPartOn({ id: 'visor' }) ? rig.visor : null;
+			const torsoPart = Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === 'torso') : null;
+			const isTorsoEnabled = torsoPart ? isPartOn(torsoPart) : true;
+
 			gl.uniform1f(uLoc.aspect, stageAspect);
 			gl.uniform1f(uLoc.imgAspect, imgAspect);
 			gl.uniform1f(uLoc.scale, ndcScale);
 			gl.uniform2f(uLoc.offset, centerX, centerY);
 			gl.uniform1f(uLoc.groundY, rig.groundY ?? 0.88);
-			gl.uniform1f(uLoc.breath, Math.sin(t * breathFreq) * breathAmp);
-			gl.uniform1f(uLoc.bendX, cur.bendX);
-			gl.uniform1f(uLoc.bendY, cur.bendY);
-			gl.uniform1f(uLoc.headTilt, cur.headTilt);
-			gl.uniform1f(uLoc.squash, cur.squash);
+			gl.uniform1f(uLoc.breath, isTorsoEnabled ? Math.sin(t * breathFreq) * breathAmp : 0);
+			gl.uniform1f(uLoc.bendX, isTorsoEnabled ? cur.bendX : 0);
+			gl.uniform1f(uLoc.bendY, isTorsoEnabled || headPart ? cur.bendY : 0);
+			gl.uniform1f(uLoc.headTilt, headPart || !Array.isArray(rig.parts) ? cur.headTilt : 0);
+			gl.uniform1f(uLoc.squash, isTorsoEnabled ? cur.squash : 0);
 			gl.uniform1f(uLoc.holoLift, cur.holoLift);
 			gl.uniform1f(uLoc.holoTilt, cur.holoTilt);
 			gl.uniform1f(uLoc.tapPulse, cur.tapPulse);
 			gl.uniform1f(uLoc.tabletLift, cur.tabletLift);
-			gl.uniform1f(uLoc.hasHolo, rig.holo ? 1.0 : 0.0);
-			if (rig.holo) {
-				gl.uniform4f(uLoc.holoRect, rig.holo.x, rig.holo.y, rig.holo.w, rig.holo.h);
+			gl.uniform1f(uLoc.hasHolo, activeHolo ? 1.0 : 0.0);
+			if (activeHolo) {
+				gl.uniform4f(uLoc.holoRect, activeHolo.x, activeHolo.y, activeHolo.w, activeHolo.h);
 			} else {
 				gl.uniform4f(uLoc.holoRect, 2.0, 2.0, 0.01, 0.01);
 			}
+			gl.uniform1f(uLoc.hasHead, headPart ? 1.0 : 0.0);
+			if (headPart) {
+				gl.uniform4f(uLoc.headRect, headPart.bbox.x, headPart.bbox.y, headPart.bbox.w, headPart.bbox.h);
+			} else {
+				gl.uniform4f(uLoc.headRect, 2.0, 2.0, 0.01, 0.01);
+			}
+			gl.uniform1f(uLoc.hasHands, handsPart ? 1.0 : 0.0);
+			if (handsPart) {
+				gl.uniform4f(uLoc.handsRect, handsPart.bbox.x, handsPart.bbox.y, handsPart.bbox.w, handsPart.bbox.h);
+			} else {
+				gl.uniform4f(uLoc.handsRect, 2.0, 2.0, 0.01, 0.01);
+			}
+			const typingVal =
+				handsPart && activity === 'working'
+					? Math.sin(t * 14.0) * 0.8 + Math.sin(t * 21.0) * 0.35
+					: handsPart && activity === 'thinking'
+						? Math.sin(t * 3.5) * 0.25
+						: 0;
+			gl.uniform1f(uLoc.typingPulse, typingVal);
+			gl.uniform1f(uLoc.isSeated, rig.archetype === 'seated-desk' ? 1.0 : 0.0);
 			gl.uniform2f(uLoc.gaze, pointer[0], pointer[1]);
-			gl.uniform1f(uLoc.hasVisor, rig.visor ? 1.0 : 0.0);
-			if (rig.visor) {
-				gl.uniform4f(uLoc.visor, rig.visor.cx, rig.visor.cy, rig.visor.rx, rig.visor.ry);
+			gl.uniform1f(uLoc.hasVisor, activeVisor ? 1.0 : 0.0);
+			if (activeVisor) {
+				gl.uniform4f(uLoc.visor, activeVisor.cx, activeVisor.cy, activeVisor.rx, activeVisor.ry);
 			} else {
 				gl.uniform4f(uLoc.visor, -2.0, -2.0, 0.01, 0.01);
 			}
@@ -1336,6 +1498,9 @@ export const createImageEntity = (container, spec, options = {}) => {
 	return {
 		set: (patch = {}) => {
 			if (patch.clearOneShots) oneShot = null;
+			if (patch.enabledParts && typeof patch.enabledParts === 'object') {
+				enabledParts = { ...enabledParts, ...patch.enabledParts };
+			}
 			if (patch.activity && patch.activity !== activity) {
 				activity = patch.activity;
 				stateEnteredAt = performance.now() * 0.001;

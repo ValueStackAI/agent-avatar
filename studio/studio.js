@@ -1,12 +1,14 @@
 import {
 	AVATAR_CATALOG,
 	AVATAR_STYLES,
-	analyzeAvatarImage,
 	normalizeDescriptor,
+	onboardAvatarImage,
 	registerAvatarElement,
 } from '../packages/web/src/index.js';
 
 registerAvatarElement();
+
+const KEY_STORAGE = 'agent_avatar_gemini_key';
 
 const heroBd = document.getElementById('hero-bd');
 const hero = document.getElementById('hero');
@@ -19,9 +21,20 @@ const statusMeta = document.getElementById('status-meta');
 const bdStatusMeta = document.getElementById('bd-status-meta');
 const bdLiveTitle = document.getElementById('bd-live-title');
 const bdSourceTitle = document.getElementById('bd-source-title');
+const bdArchetypeTag = document.getElementById('bd-archetype-tag');
 const bdSourceImg = document.getElementById('bd-source-img');
+const bdSummary = document.getElementById('bd-summary');
+const calloutLayer = document.getElementById('callout-layer');
+const scanOverlay = document.getElementById('scan-overlay');
+const onboardBanner = document.getElementById('onboard-banner');
+const onboardSpinner = document.getElementById('onboard-spinner');
+const onboardStageText = document.getElementById('onboard-stage-text');
+const onboardSub = document.getElementById('onboard-sub');
+const reanalyzeBtn = document.getElementById('reanalyze-btn');
 const bdPartsList = document.getElementById('bd-parts-list');
 const bdArtifactsList = document.getElementById('bd-artifacts-list');
+const bdCol4Step = document.getElementById('bd-col4-step');
+const bdCol4Title = document.getElementById('bd-col4-title');
 const faceChooser = document.getElementById('face-chooser');
 const bdQuickBtns = document.getElementById('bd-quick-btns');
 const bdInspectBtn = document.getElementById('bd-inspect-btn');
@@ -32,7 +45,6 @@ const viewStage = document.getElementById('view-stage');
 const eventLog = document.getElementById('event-log');
 const descriptorJson = document.getElementById('descriptor-json');
 const customGrid = document.getElementById('custom-grid');
-const customDetails = document.getElementById('custom-details');
 const avatarGrid = document.getElementById('avatar-grid');
 const styleSection = document.getElementById('style-section');
 const styleGrid = document.getElementById('style-grid');
@@ -45,6 +57,13 @@ const dropZone = document.getElementById('drop-zone');
 const imageFileInput = document.getElementById('image-file');
 const themeLightBtn = document.getElementById('theme-light');
 const themeDarkBtn = document.getElementById('theme-dark');
+const byoKeyBtn = document.getElementById('byo-key-btn');
+const byoKeyDot = document.getElementById('byo-key-dot');
+const byoKeyLabel = document.getElementById('byo-key-label');
+const keyPopover = document.getElementById('key-popover');
+const byoKeyInput = document.getElementById('byo-key-input');
+const byoKeySave = document.getElementById('byo-key-save');
+const byoKeyClear = document.getElementById('byo-key-clear');
 
 heroBd.setAnchors({ message: bdBubble, composer });
 hero.setAnchors({ message: bubble, composer });
@@ -72,19 +91,19 @@ const FACE_MODES = [
 		id: 'original',
 		name: 'Original Artwork',
 		tag: 'Faithful',
-		desc: 'Preserves Gen’s real 3D visor art with parallax, scan sheen, sleep dim & done glow.',
+		desc: 'Preserves the real 3D visor art with parallax, scan sheen, sleep dim & done glow.',
 	},
 	{
 		id: 'liquid',
 		name: 'Liquid Core',
 		tag: 'Living Orb',
-		desc: 'Mounts the procedural Liquid living orb directly inside Gen’s curved glass visor.',
+		desc: 'Mounts the procedural Liquid living orb directly inside the curved glass visor.',
 	},
 	{
 		id: 'glass',
 		name: 'Glass Ball Core',
 		tag: 'Living Orb',
-		desc: 'Mounts the procedural Glass Ball avatar live inside Gen’s visor bezel.',
+		desc: 'Mounts the procedural Glass Ball avatar live inside the visor bezel.',
 	},
 	{
 		id: 'eyes',
@@ -101,16 +120,78 @@ const FACE_MODES = [
 ];
 
 const GEN_CHARACTER_PARTS = [
-	{ key: 'body', name: 'Torso & Legs', role: 'Breathing, lean, posture', thumb: './assets/gen/body.webp' },
-	{ key: 'face', name: 'Visor / Face', role: 'Animatable head aperture', thumb: './assets/gen/visor-aperture.webp' },
-	{ key: 'rightArm', name: 'Right Arm', role: 'Holds clipboard / tablet', thumb: './assets/gen/right-arm.webp' },
-	{ key: 'leftArm', name: 'Left Arm', role: 'Taps screen & knocks bubble', thumb: './assets/gen/left-arm.webp' },
+	{ id: 'body', label: 'Torso & Legs', animation: 'Breathing, lean, posture', thumb: './assets/gen/body.webp', bbox: { x: 0.18, y: 0.08, w: 0.56, h: 0.86 } },
+	{ id: 'face', label: 'Visor / Face', animation: 'Animatable head aperture', thumb: './assets/gen/visor-aperture.webp', bbox: { x: 0.30, y: 0.17, w: 0.28, h: 0.19 } },
+	{ id: 'rightArm', label: 'Right Arm', animation: 'Holds clipboard / tablet', thumb: './assets/gen/right-arm.webp', bbox: { x: 0.08, y: 0.35, w: 0.32, h: 0.26 } },
+	{ id: 'leftArm', label: 'Left Arm', animation: 'Taps screen & knocks bubble', thumb: './assets/gen/left-arm.webp', bbox: { x: 0.63, y: 0.32, w: 0.30, h: 0.23 } },
 ];
 
 const GEN_ARTIFACTS = [
-	{ key: 'holo', name: 'Floating Screen', role: 'Projects on Tools, off on Sleep', thumb: './assets/gen/holo.webp', toggleable: true },
-	{ key: 'rightArm', name: 'Tablet / Clipboard', role: 'Held in right hand, lifts on Think', thumb: './assets/gen/right-arm.webp', toggleable: false },
+	{ id: 'holo', label: 'Floating Screen', animation: 'Projects on Tools, off on Sleep', thumb: './assets/gen/holo.webp', toggleable: true, bbox: { x: 0.69, y: 0.18, w: 0.30, h: 0.24 } },
+	{ id: 'rightArm', label: 'Tablet / Clipboard', animation: 'Held in right hand, lifts on Think', thumb: './assets/gen/right-arm.webp', toggleable: false, bbox: { x: 0.16, y: 0.36, w: 0.24, h: 0.23 } },
 ];
+
+const getStoredKey = () => {
+	try {
+		return localStorage.getItem(KEY_STORAGE) || '';
+	} catch {
+		return '';
+	}
+};
+
+const setStoredKey = (val) => {
+	try {
+		if (val) localStorage.setItem(KEY_STORAGE, val);
+		else localStorage.removeItem(KEY_STORAGE);
+	} catch {
+		return;
+	}
+};
+
+const syncKeyBadge = () => {
+	const hasKey = Boolean(getStoredKey().trim());
+	byoKeyDot.classList.toggle('ok', hasKey);
+	byoKeyLabel.textContent = hasKey ? 'BYO Gemini Key ✓' : 'Add BYO Gemini Key';
+	byoKeyInput.value = getStoredKey();
+};
+syncKeyBadge();
+
+byoKeyBtn.onclick = () => {
+	keyPopover.classList.toggle('open');
+};
+byoKeySave.onclick = () => {
+	setStoredKey(byoKeyInput.value.trim());
+	syncKeyBadge();
+	keyPopover.classList.remove('open');
+	const cur = currentCustom();
+	if (cur && cur.kind === 'image') renderBreakdownPanel();
+};
+byoKeyClear.onclick = () => {
+	setStoredKey('');
+	syncKeyBadge();
+	keyPopover.classList.remove('open');
+	const cur = currentCustom();
+	if (cur && cur.kind === 'image') renderBreakdownPanel();
+};
+
+const cropThumbFromImage = (img, bbox) => {
+	if (!img || !bbox) return '';
+	const natW = img.naturalWidth || img.width || 1;
+	const natH = img.naturalHeight || img.height || 1;
+	const sx = Math.max(0, Math.floor(bbox.x * natW));
+	const sy = Math.max(0, Math.floor(bbox.y * natH));
+	const sw = Math.max(8, Math.min(natW - sx, Math.ceil(bbox.w * natW)));
+	const sh = Math.max(8, Math.min(natH - sy, Math.ceil(bbox.h * natH)));
+	const cv = document.createElement('canvas');
+	cv.width = 84;
+	cv.height = 84;
+	const ctx = cv.getContext('2d');
+	const scale = Math.min(84 / sw, 84 / sh);
+	const dw = sw * scale;
+	const dh = sh * scale;
+	ctx.drawImage(img, sx, sy, sw, sh, (84 - dw) * 0.5, (84 - dh) * 0.5, dw, dh);
+	return cv.toDataURL('image/webp', 0.84);
+};
 
 const customAvatars = [];
 const state = {
@@ -122,13 +203,7 @@ const state = {
 	activeBehaviour: 'idle',
 	inspectLayers: false,
 	faceMode: 'original',
-	enabledParts: {
-		body: true,
-		face: true,
-		rightArm: true,
-		leftArm: true,
-		holo: true,
-	},
+	highlightedBoxId: null,
 };
 let activeStream = null;
 let typingTimer = 0;
@@ -171,93 +246,201 @@ const triggerBehaviour = (id) => {
 	}
 };
 
+const renderCallouts = (item) => {
+	calloutLayer.innerHTML = '';
+	if (!item || item.isOnboarding) return;
+	const entries = [
+		...(item.parts || []).map((p) => ({ ...p, isArtifact: false })),
+		...(item.artifacts || []).map((a) => ({ ...a, isArtifact: true })),
+	];
+	for (const entry of entries) {
+		if (!entry.bbox) continue;
+		const box = document.createElement('div');
+		box.className = `callout-box${entry.isArtifact ? ' artifact' : ''}${state.highlightedBoxId === entry.id ? ' highlight' : ''}`;
+		box.dataset.id = entry.id;
+		box.style.left = `${(entry.bbox.x * 100).toFixed(2)}%`;
+		box.style.top = `${(entry.bbox.y * 100).toFixed(2)}%`;
+		box.style.width = `${(entry.bbox.w * 100).toFixed(2)}%`;
+		box.style.height = `${(entry.bbox.h * 100).toFixed(2)}%`;
+		const tag = document.createElement('span');
+		tag.className = 'callout-tag';
+		tag.textContent = entry.label;
+		box.appendChild(tag);
+		calloutLayer.appendChild(box);
+	}
+};
+
+const highlightCallout = (id) => {
+	state.highlightedBoxId = id;
+	for (const el of calloutLayer.querySelectorAll('.callout-box')) {
+		el.classList.toggle('highlight', el.dataset.id === id);
+	}
+};
+
+const applyLiveOptions = () => {
+	const item = currentCustom();
+	if (!item) return;
+	const opts = {
+		faceMode: state.faceMode,
+		enabledParts: { ...(item.enabledParts || {}) },
+		inspectLayers: state.inspectLayers,
+	};
+	for (const av of allAvatars) av.setPuppetOptions?.(opts);
+};
+
 const renderBreakdownPanel = () => {
 	const item = state.selectedType === 'custom' ? currentCustom() : null;
-	if (!item || item.kind !== 'puppet') return;
+	if (!item) return;
 
-	bdSourceTitle.textContent = `${item.name} (Original PNG)`;
+	bdSourceTitle.textContent = item.name;
+	bdArchetypeTag.textContent = item.archetype || '';
 	bdSourceImg.src = item.sourceUrl || item.thumbUrl;
+	bdSummary.textContent = item.summary || '';
+	scanOverlay.classList.toggle('active', !!item.isOnboarding);
+
+	if (item.isOnboarding) {
+		onboardBanner.classList.add('visible');
+		onboardSpinner.style.display = 'block';
+		onboardStageText.textContent = item.onboardMessage || 'Scanning image...';
+		onboardSub.textContent = 'Analyzing composition, character parts, scene artifacts & animations';
+		reanalyzeBtn.style.display = 'none';
+		bdPartsList.innerHTML = '<div class="shimmer-card"></div><div class="shimmer-card"></div><div class="shimmer-card"></div><div class="shimmer-card"></div>';
+		bdArtifactsList.innerHTML = '<div class="shimmer-card"></div><div class="shimmer-card"></div>';
+		faceChooser.innerHTML = '<div class="shimmer-card"></div><div class="shimmer-card"></div>';
+		calloutLayer.innerHTML = '';
+		return;
+	}
+
+	if (item.kind === 'image') {
+		onboardBanner.classList.add('visible');
+		onboardSpinner.style.display = 'none';
+		const isGemini = item.planSource === 'gemini-vision';
+		onboardStageText.textContent = item.onboardError
+			? `Vision scan error: ${item.onboardError}`
+			: isGemini
+				? `Onboarded with Gemini Vision (${item.archetype})`
+				: 'Local geometry scan only — add a BYO Gemini key to detect desks, hands, monitors & props';
+		onboardSub.textContent = isGemini
+			? item.summary
+			: 'Click "Add BYO Gemini Key" above, then hit Re-analyze with Gemini.';
+		reanalyzeBtn.style.display = 'inline-block';
+		reanalyzeBtn.onclick = () => runImageOnboarding(item);
+	} else {
+		onboardBanner.classList.remove('visible');
+	}
+
+	renderCallouts(item);
 
 	bdPartsList.innerHTML = '';
-	for (const p of GEN_CHARACTER_PARTS) {
-		const active = state.enabledParts[p.key] !== false;
+	for (const p of item.parts || []) {
+		const active = item.enabledParts?.[p.id] !== false;
 		const tile = document.createElement('div');
 		tile.className = `part-tile${active ? '' : ' off'}`;
 		tile.innerHTML = `
-			<img class="part-thumb" src="${p.thumb}" alt="${p.name}">
+			<img class="part-thumb${item.kind === 'puppet' ? ' contain' : ''}" src="${p.thumb || item.thumbUrl}" alt="${p.label}">
 			<div class="part-meta">
-				<div class="part-name">${p.name}</div>
-				<div class="part-role">${p.role}</div>
+				<div class="part-name">${p.label}</div>
+				<div class="part-role">${p.animation || p.role}</div>
 			</div>
 			<span class="pill-toggle">${active ? 'ON' : 'OFF'}</span>
 		`;
+		tile.onmouseenter = () => highlightCallout(p.id);
+		tile.onmouseleave = () => highlightCallout(null);
 		tile.onclick = () => {
-			state.enabledParts = { ...state.enabledParts, [p.key]: !active };
-			applyPuppetLiveOptions();
+			item.enabledParts = { ...(item.enabledParts || {}), [p.id]: !active };
+			applyLiveOptions();
 			renderBreakdownPanel();
 		};
 		bdPartsList.appendChild(tile);
 	}
 
 	bdArtifactsList.innerHTML = '';
-	for (const a of GEN_ARTIFACTS) {
-		const active = state.enabledParts[a.key] !== false;
-		const tile = document.createElement('div');
-		tile.className = `part-tile${active ? '' : ' off'}`;
-		tile.innerHTML = `
-			<img class="part-thumb" src="${a.thumb}" alt="${a.name}">
-			<div class="part-meta">
-				<div class="part-name">${a.name}</div>
-				<div class="part-role">${a.role}</div>
-			</div>
-			<span class="pill-toggle">${a.toggleable ? (active ? 'ON' : 'OFF') : 'HELD'}</span>
-		`;
-		if (a.toggleable) {
-			tile.onclick = () => {
-				state.enabledParts = { ...state.enabledParts, [a.key]: !active };
-				applyPuppetLiveOptions();
-				renderBreakdownPanel();
-			};
+	const arts = item.artifacts || [];
+	if (!arts.length) {
+		bdArtifactsList.innerHTML = '<div class="empty-note">No separate artifacts detected in this image yet. Add a BYO Gemini key and click <b>Re-analyze with Gemini</b> to detect desks, screens, coffee mugs, lamps, or held props.</div>';
+	} else {
+		for (const a of arts) {
+			const toggleable = a.toggleable !== false;
+			const active = item.enabledParts?.[a.id] !== false;
+			const tile = document.createElement('div');
+			tile.className = `part-tile${active ? '' : ' off'}`;
+			tile.innerHTML = `
+				<img class="part-thumb${item.kind === 'puppet' ? ' contain' : ''}" src="${a.thumb || item.thumbUrl}" alt="${a.label}">
+				<div class="part-meta">
+					<div class="part-name">${a.label}</div>
+					<div class="part-role">${a.animation || a.role}</div>
+				</div>
+				<span class="pill-toggle">${toggleable ? (active ? 'ON' : 'OFF') : 'HELD'}</span>
+			`;
+			tile.onmouseenter = () => highlightCallout(a.id);
+			tile.onmouseleave = () => highlightCallout(null);
+			if (toggleable) {
+				tile.onclick = () => {
+					item.enabledParts = { ...(item.enabledParts || {}), [a.id]: !active };
+					applyLiveOptions();
+					renderBreakdownPanel();
+				};
+			}
+			bdArtifactsList.appendChild(tile);
 		}
-		bdArtifactsList.appendChild(tile);
 	}
 
 	faceChooser.innerHTML = '';
-	for (const fm of FACE_MODES) {
-		const b = document.createElement('button');
-		b.type = 'button';
-		b.className = `face-opt${state.faceMode === fm.id ? ' active' : ''}`;
-		b.innerHTML = `
-			<div class="face-opt-name"><span>${fm.name}</span><span class="face-tag">${fm.tag}</span></div>
-			<div class="face-opt-desc">${fm.desc}</div>
-		`;
-		b.onclick = () => {
-			state.faceMode = fm.id;
-			applyPuppetLiveOptions();
-			renderBreakdownPanel();
-		};
-		faceChooser.appendChild(b);
+	if (item.kind === 'puppet') {
+		bdCol4Step.textContent = '4 · Choose Face Inside Visor';
+		bdCol4Title.textContent = 'Pick how the head aperture animates';
+		for (const fm of FACE_MODES) {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = `face-opt${state.faceMode === fm.id ? ' active' : ''}`;
+			b.innerHTML = `
+				<div class="face-opt-name"><span>${fm.name}</span><span class="face-tag">${fm.tag}</span></div>
+				<div class="face-opt-desc">${fm.desc}</div>
+			`;
+			b.onclick = () => {
+				state.faceMode = fm.id;
+				applyLiveOptions();
+				renderBreakdownPanel();
+			};
+			faceChooser.appendChild(b);
+		}
+		const faceMeta = FACE_MODES.find((f) => f.id === state.faceMode);
+		bdLiveTitle.textContent = `${item.name} · ${faceMeta?.name || state.faceMode} face`;
+		bdStatusMeta.textContent = `Face: ${faceMeta?.name || state.faceMode} · Articulated 5-layer puppet`;
+		bdInspectBtn.style.display = 'inline-block';
+		bdInspectBtn.classList.toggle('active', state.inspectLayers);
+	} else {
+		bdCol4Step.textContent = '4 · Tailored Behaviour Plan';
+		bdCol4Title.textContent = item.hasVisorScreen ? 'Visor screen detected + scene motion' : 'Preserving original face + scene motion';
+		const plan = item.behaviorPlan || {};
+		const wrap = document.createElement('div');
+		wrap.className = 'plan-row';
+		for (const [k, label] of [
+			['idle', 'Idle'],
+			['thinking', 'Thinking'],
+			['tools', 'Tools / Work'],
+			['done', 'Done'],
+			['sleep', 'Sleep'],
+			['nudge', 'Nudge'],
+		]) {
+			if (!plan[k]) continue;
+			const row = document.createElement('div');
+			row.className = 'plan-item';
+			row.innerHTML = `<b>${label}:</b> ${plan[k]}`;
+			wrap.appendChild(row);
+		}
+		faceChooser.appendChild(wrap);
+		bdLiveTitle.textContent = `${item.name} · ${item.archetype || 'Scene rig'}`;
+		const activeCount = [...(item.parts || []), ...(item.artifacts || [])].filter((x) => item.enabledParts?.[x.id] !== false).length;
+		const totalCount = (item.parts || []).length + (item.artifacts || []).length;
+		bdStatusMeta.textContent = `${activeCount}/${totalCount} detected regions animated · Face preserved`;
+		bdInspectBtn.style.display = 'none';
 	}
-
-	const faceMeta = FACE_MODES.find((f) => f.id === state.faceMode);
-	const onCount = Object.values(state.enabledParts).filter(Boolean).length;
-	bdLiveTitle.textContent = `${item.name} · ${faceMeta?.name || state.faceMode} face`;
-	bdStatusMeta.textContent = `Face: ${faceMeta?.name || state.faceMode} · ${onCount}/5 animated parts enabled`;
-	bdInspectBtn.classList.toggle('active', state.inspectLayers);
-};
-
-const applyPuppetLiveOptions = () => {
-	const opts = {
-		faceMode: state.faceMode,
-		enabledParts: { ...state.enabledParts },
-		inspectLayers: state.inspectLayers,
-	};
-	for (const av of allAvatars) av.setPuppetOptions?.(opts);
 };
 
 bdInspectBtn.onclick = () => {
 	state.inspectLayers = !state.inspectLayers;
-	applyPuppetLiveOptions();
+	applyLiveOptions();
 	renderBreakdownPanel();
 };
 
@@ -279,7 +462,13 @@ const renderCustomList = () => {
 		nameEl.textContent = item.name;
 		const tagEl = document.createElement('span');
 		tagEl.className = 'custom-tag';
-		tagEl.textContent = item.kind === 'puppet' ? 'Decomposed' : 'Single layer';
+		tagEl.textContent = item.isOnboarding
+			? 'Scanning...'
+			: item.kind === 'puppet'
+				? '5-layer rig'
+				: item.planSource === 'gemini-vision'
+					? item.archetype || 'Vision rig'
+					: 'Local scan';
 		nameWrap.appendChild(nameEl);
 		nameWrap.appendChild(tagEl);
 		b.appendChild(thumb);
@@ -287,65 +476,22 @@ const renderCustomList = () => {
 		b.onclick = () => {
 			state.selectedType = 'custom';
 			state.selectedCustomId = item.id;
-			if (item.kind === 'puppet') setView('breakdown');
-			else setView('stage');
+			setView('breakdown');
 			renderAll();
 		};
 		customGrid.appendChild(b);
 	}
 };
 
-const renderCustomDetails = () => {
-	const item = state.selectedType === 'custom' ? currentCustom() : null;
-	if (!item || item.kind === 'puppet') {
-		customDetails.style.display = 'none';
-		customDetails.innerHTML = '';
-		return;
-	}
-	customDetails.style.display = 'flex';
-	customDetails.innerHTML = '';
-
-	const row = document.createElement('div');
-	row.className = 'grid-2';
-	const smartBtn = document.createElement('button');
-	smartBtn.type = 'button';
-	smartBtn.className = `btn${item.useSmartRig ? ' active' : ''}`;
-	smartBtn.textContent = 'Auto-rig';
-	smartBtn.onclick = () => {
-		item.useSmartRig = true;
-		renderAll();
-	};
-	const meshBtn = document.createElement('button');
-	meshBtn.type = 'button';
-	meshBtn.className = `btn${!item.useSmartRig ? ' active' : ''}`;
-	meshBtn.textContent = 'Mesh only';
-	meshBtn.onclick = () => {
-		item.useSmartRig = false;
-		renderAll();
-	};
-	row.appendChild(smartBtn);
-	row.appendChild(meshBtn);
-	customDetails.appendChild(row);
-
-	if (item.reportHtml) {
-		const card = document.createElement('div');
-		card.className = 'report-card';
-		card.innerHTML = item.reportHtml;
-		customDetails.appendChild(card);
-	}
-};
-
 const renderAll = () => {
 	const isCustom = state.selectedType === 'custom' && !!currentCustom();
-	const isPuppet = isCustom && currentCustom().kind === 'puppet';
 	styleSection.style.display = isCustom ? 'none' : 'block';
-	tabBreakdown.style.display = isPuppet ? 'inline-block' : 'none';
-	if (!isPuppet && state.view === 'breakdown') setView('stage');
+	tabBreakdown.style.display = isCustom ? 'inline-block' : 'none';
+	if (!isCustom && state.view === 'breakdown') setView('stage');
 
 	setActiveBtn(customGrid, isCustom ? state.selectedCustomId : '');
 	setActiveBtn(avatarGrid, isCustom ? '' : state.proceduralKind);
 	setActiveBtn(styleGrid, state.style);
-	renderCustomDetails();
 	renderBreakdownPanel();
 
 	let desc;
@@ -357,18 +503,19 @@ const renderAll = () => {
 				puppet: {
 					...item.puppet,
 					faceMode: state.faceMode,
-					enabledParts: { ...state.enabledParts },
+					enabledParts: { ...(item.enabledParts || {}) },
 				},
 			});
 			statusMeta.textContent = `${item.name} · decomposed puppet (${state.faceMode} face)`;
 		} else {
-			const rig = item.detectedRig
-				? item.useSmartRig
-					? item.detectedRig
-					: { groundY: item.detectedRig.groundY, accent: item.detectedRig.accent }
-				: null;
-			desc = normalizeDescriptor({ kind: 'image', imageUrl: item.imageUrl, imageRig: rig });
-			statusMeta.textContent = `${item.name} · uploaded image (${item.useSmartRig ? 'auto-rig' : 'mesh only'})`;
+			desc = normalizeDescriptor({
+				kind: 'image',
+				imageUrl: item.imageUrl,
+				imageRig: item.imageRig
+					? { ...item.imageRig, enabledParts: { ...(item.enabledParts || {}) } }
+					: null,
+			});
+			statusMeta.textContent = `${item.name} · ${item.archetype || 'uploaded image'}`;
 		}
 	} else {
 		desc = normalizeDescriptor({ kind: state.proceduralKind, style: state.style });
@@ -383,15 +530,71 @@ const renderAll = () => {
 
 	for (const av of allAvatars) {
 		av.setDescriptor(desc);
-		av.setPuppetOptions?.({
-			faceMode: state.faceMode,
-			enabledParts: { ...state.enabledParts },
-			inspectLayers: state.inspectLayers,
-		});
+		if (isCustom) {
+			const item = currentCustom();
+			av.setPuppetOptions?.({
+				faceMode: state.faceMode,
+				enabledParts: { ...(item.enabledParts || {}) },
+				inspectLayers: state.inspectLayers,
+			});
+		}
 		av.setActivity(state.activeBehaviour);
 	}
 	heroBd.setAnchors({ message: bdBubble, composer });
 	hero.setAnchors({ message: bubble, composer });
+};
+
+const runImageOnboarding = async (item) => {
+	item.isOnboarding = true;
+	item.onboardError = '';
+	item.onboardMessage = 'Starting image onboarding...';
+	renderCustomList();
+	renderBreakdownPanel();
+
+	try {
+		const imgEl = new Image();
+		await new Promise((resolve, reject) => {
+			imgEl.onload = resolve;
+			imgEl.onerror = reject;
+			imgEl.src = item.imageUrl;
+		});
+
+		const plan = await onboardAvatarImage(imgEl, {
+			apiKey: getStoredKey(),
+			onStage: ({ label }) => {
+				item.onboardMessage = label;
+				if (state.selectedCustomId === item.id) {
+					onboardStageText.textContent = label;
+				}
+			},
+		});
+
+		item.planSource = plan.source;
+		item.archetype = plan.archetype;
+		item.summary = plan.summary;
+		item.hasVisorScreen = plan.hasVisorScreen;
+		item.behaviorPlan = plan.behaviorPlan;
+		item.imageRig = plan.imageRig;
+		item.parts = plan.parts.map((p) => ({
+			...p,
+			thumb: cropThumbFromImage(imgEl, p.bbox),
+		}));
+		item.artifacts = plan.artifacts.map((a) => ({
+			...a,
+			thumb: cropThumbFromImage(imgEl, a.bbox),
+		}));
+		item.enabledParts = {};
+		for (const p of [...item.parts, ...item.artifacts]) {
+			item.enabledParts[p.id] = true;
+		}
+	} catch (err) {
+		item.onboardError = err?.message || String(err);
+		item.planSource = 'local-heuristic';
+	} finally {
+		item.isOnboarding = false;
+		renderCustomList();
+		renderAll();
+	}
 };
 
 const appendLog = (ev) => {
@@ -463,54 +666,36 @@ const ingestFile = async (file) => {
 	if (!file) return;
 	const fallbackName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'Uploaded';
 	const name = ingestNameInput.value.trim() || fallbackName;
-	ingestStatus.textContent = `Ingesting ${name}...`;
+	ingestStatus.textContent = `Loading ${name}...`;
 	const reader = new FileReader();
 	reader.onload = async () => {
 		const dataUrl = String(reader.result);
-		const img = new Image();
-		await new Promise((resolve) => {
-			img.onload = resolve;
-			img.src = dataUrl;
-		});
-		const rig = await analyzeAvatarImage(img);
-
-		const cv = document.createElement('canvas');
-		cv.width = 64;
-		cv.height = 64;
-		const c2 = cv.getContext('2d', { willReadFrequently: true });
-		c2.drawImage(img, 0, 0, 64, 64);
-		const d = c2.getImageData(0, 0, 64, 64).data;
-		const cornerAlphas = [d[3], d[63 * 4 + 3], d[63 * 64 * 4 + 3], d[(64 * 64 - 1) * 4 + 3]];
-		const hasAlphaCutout = cornerAlphas.some((a) => a < 200);
-
 		const id = `upload-${Date.now()}`;
-		const reportHtml = [
-			`<b>${name}</b> (${img.naturalWidth} × ${img.naturalHeight}px)`,
-			`<b>Cutout:</b> ${hasAlphaCutout ? 'Transparent ✓' : 'Solid bg (needs server cutout)'}`,
-			`<b>Ground:</b> y = ${Math.round((rig.groundY ?? 0.88) * 100)}% · <b>Accent:</b> <span style="display:inline-block;width:9px;height:9px;border-radius:99px;background:${rig.accent || '#22d3ee'};vertical-align:middle;margin-right:4px"></span>${rig.accent || '#22d3ee'}`,
-			`<b>Visor:</b> ${rig.visor ? 'Detected ✓' : 'None'} · <b>Prop:</b> ${rig.holo ? 'Detected ✓' : 'None'}`,
-		].join('<br>');
-
-		customAvatars.push({
+		const newAvatar = {
 			id,
 			name,
 			kind: 'image',
 			thumbUrl: dataUrl,
+			sourceUrl: dataUrl,
 			imageUrl: dataUrl,
-			detectedRig: rig,
-			useSmartRig: true,
-			reportHtml,
-		});
+			isOnboarding: true,
+			onboardMessage: 'Starting Vision onboarding...',
+			parts: [],
+			artifacts: [],
+			enabledParts: {},
+		};
+		customAvatars.push(newAvatar);
 		ingestNameInput.value = '';
 		imageFileInput.value = '';
-		ingestStatus.textContent = `Added "${name}" to Uploaded Avatars.`;
+		ingestStatus.textContent = `Added "${name}" — onboarding in progress.`;
 		ingestBox.classList.remove('open');
 		toggleIngestBtn.textContent = '+ Upload';
 		state.selectedType = 'custom';
 		state.selectedCustomId = id;
-		setView('stage');
+		setView('breakdown');
 		renderCustomList();
 		renderAll();
+		await runImageOnboarding(newAvatar);
 	};
 	reader.readAsDataURL(file);
 };
@@ -615,9 +800,20 @@ fetch('./assets/gen/rig.json')
 			id: 'gen',
 			name: 'Gen',
 			kind: 'puppet',
+			archetype: 'standing-character',
+			summary: '3D vinyl robot mascot with circular glass visor, held tablet & floating holographic screen.',
 			thumbUrl: './assets/gen/source.webp',
 			sourceUrl: './assets/gen/source.webp',
 			puppet: rig,
+			parts: GEN_CHARACTER_PARTS,
+			artifacts: GEN_ARTIFACTS,
+			enabledParts: {
+				body: true,
+				face: true,
+				rightArm: true,
+				leftArm: true,
+				holo: true,
+			},
 		});
 		renderCustomList();
 		renderAll();

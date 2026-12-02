@@ -17,12 +17,39 @@ export type AvatarImageVisor = {
 	shape?: 'circle' | 'ellipse';
 };
 
+export type AvatarOnboardRegion = {
+	id: string;
+	label: string;
+	role: string;
+	bbox: AvatarImageRegion;
+	animation: string;
+};
+
 export type AvatarImageRig = {
 	groundY?: number;
 	accent?: string;
+	archetype?: string;
 	visor?: AvatarImageVisor;
 	holo?: AvatarImageRegion;
 	tapPoint?: { x: number; y: number };
+	parts?: AvatarOnboardRegion[];
+	artifacts?: AvatarOnboardRegion[];
+	enabledParts?: Record<string, boolean>;
+};
+
+export type AvatarOnboardPlan = {
+	source: 'gemini-vision' | 'local-heuristic';
+	model?: string;
+	archetype: string;
+	summary: string;
+	accent: string;
+	groundY: number;
+	hasVisorScreen: boolean;
+	recommendedFaceMode: 'preserve' | 'visor';
+	parts: AvatarOnboardRegion[];
+	artifacts: AvatarOnboardRegion[];
+	behaviorPlan: Record<string, string>;
+	imageRig: AvatarImageRig;
 };
 
 export type AvatarActivity =
@@ -137,6 +164,15 @@ export declare const AFFECTS: ReadonlyArray<AvatarAffect>;
 
 export declare const normalizeDescriptor: (input?: Partial<AvatarDescriptor>) => Required<AvatarDescriptor>;
 export declare const analyzeAvatarImage: (source: string | HTMLImageElement | Blob) => Promise<AvatarImageRig>;
+export declare const buildLocalFallbackPlan: (source: string | HTMLImageElement | Blob) => Promise<AvatarOnboardPlan>;
+export declare const onboardAvatarImage: (
+	source: string | HTMLImageElement | Blob,
+	options?: {
+		apiKey?: string;
+		model?: string;
+		onStage?: (info: { stage: string; label: string }) => void;
+	},
+) => Promise<AvatarOnboardPlan>;
 export declare const classifyToolName: (toolName?: string, hintedCategory?: string | null) => 'searching' | 'tools' | 'handoff';
 export declare const createAvatarController: (
 	container: HTMLElement,

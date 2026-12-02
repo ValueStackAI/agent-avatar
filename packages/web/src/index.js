@@ -16,5 +16,6 @@ export { AgentAvatarElement, createAvatarController, registerAvatarElement } fro
 export { createChoreographer, gazeVectorToElement, measureStageClearance } from './choreography.js';
 export { createEntity } from './entity-player.js';
 export { analyzeAvatarImage, createImageEntity } from './image-player.js';
+export { buildLocalFallbackPlan, onboardAvatarImage } from './onboard.js';
 export { createPuppetEntity } from './puppet-player.js';
 export { SKIN_MODES, skinMeta } from './skins.js';
