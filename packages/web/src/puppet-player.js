@@ -318,7 +318,44 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		ensureFaceCore(faceMode);
 	}
 
+const buildMipChain = (img) => {
+	const chain = [img];
+	let cur = img;
+	let w = img.naturalWidth || img.width || 0;
+	let h = img.naturalHeight || img.height || 0;
+	while (Math.max(w, h) > 128) {
+		const nw = Math.max(32, Math.round(w * 0.5));
+		const nh = Math.max(32, Math.round(h * 0.5));
+		const cv = document.createElement('canvas');
+		cv.width = nw;
+		cv.height = nh;
+		const c = cv.getContext('2d');
+		if (!c) break;
+		c.imageSmoothingEnabled = true;
+		c.imageSmoothingQuality = 'high';
+		c.drawImage(cur, 0, 0, nw, nh);
+		chain.push(cv);
+		cur = cv;
+		w = nw;
+		h = nh;
+	}
+	return chain;
+};
+
+const pickMip = (chain, targetPx) => {
+	if (!chain || !chain.length) return null;
+	let chosen = chain[0];
+	for (let i = 1; i < chain.length; i++) {
+		const c = chain[i];
+		const dim = Math.max(c.naturalWidth || c.width || 0, c.naturalHeight || c.height || 0);
+		if (dim >= targetPx * 1.15) chosen = c;
+		else break;
+	}
+	return chosen;
+};
+
 	const imgs = {};
+	const mips = {};
 	const partKeys = ['body', 'rightArm', 'leftArm', 'holo'];
 	const loadImage = (key, src) => {
 		if (!src) return;
@@ -327,6 +364,11 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		im.onload = () => {
 			if (destroyed) return;
 			imgs[key] = im;
+			try {
+				mips[key] = buildMipChain(im);
+			} catch {
+				mips[key] = [im];
+			}
 			if (reducedMotion) renderFrame(performance.now() * 0.001);
 		};
 		im.onerror = () => {
@@ -335,6 +377,7 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			plain.onload = () => {
 				if (destroyed) return;
 				imgs[key] = plain;
+				mips[key] = [plain];
 				if (reducedMotion) renderFrame(performance.now() * 0.001);
 			};
 			plain.src = src;
@@ -349,11 +392,19 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 	let boxH = 64;
 	let stageW = 64;
 	let stageH = 64;
+	let lastCssScale = 1;
 	let extraPad = { top: 24, right: 110, bottom: 18, left: 32 };
 
 	const syncLayout = () => {
 		boxW = Math.max(24, container.offsetWidth || container.clientWidth || 64);
 		boxH = Math.max(24, container.offsetHeight || container.clientHeight || 64);
+		const rect = container.getBoundingClientRect();
+		const cssScale = Math.max(
+			1,
+			(rect.width || boxW) / Math.max(1, boxW),
+			(rect.height || boxH) / Math.max(1, boxH)
+		);
+		lastCssScale = cssScale;
 		const padTop = Math.max(stagePad.top, Math.round(boxH * 0.34));
 		const padRight = Math.max(stagePad.right, Math.round(boxW * 0.85));
 		const padBottom = Math.max(stagePad.bottom, Math.round(boxH * 0.14));
@@ -367,9 +418,14 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		stage.style.width = `${stageW}px`;
 		stage.style.height = `${stageH}px`;
 
-		const dpr = Math.min(2.5, Math.max(1.5, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1));
-		const cw = Math.min(1280, Math.max(96, Math.round(stageW * dpr)));
-		const ch = Math.min(1280, Math.max(96, Math.round(stageH * dpr)));
+		const nativeDpr = Math.min(
+			3,
+			Math.max(1, ((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1) * cssScale)
+		);
+		const capScale = 1280 / Math.max(1, Math.max(stageW, stageH));
+		const scaleFactor = Math.min(nativeDpr, capScale);
+		const cw = Math.max(24, Math.round(stageW * scaleFactor));
+		const ch = Math.max(24, Math.round(stageH * scaleFactor));
 		if (canvas.width !== cw || canvas.height !== ch) {
 			canvas.width = cw;
 			canvas.height = ch;
@@ -1023,12 +1079,27 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		holoRecoilX += holoRecoilV * dt;
 		const holoRecoilRot = holoRecoilX * 0.008;
 
+		const curW = Math.max(24, container.offsetWidth || container.clientWidth || 64);
+		const curH = Math.max(24, container.offsetHeight || container.clientHeight || 64);
+		const curRect = container.getBoundingClientRect();
+		const curCssScale = Math.max(
+			1,
+			(curRect.width || curW) / Math.max(1, curW),
+			(curRect.height || curH) / Math.max(1, curH)
+		);
+		if (curW !== boxW || curH !== boxH || Math.abs(curCssScale - lastCssScale) > 0.04) {
+			syncLayout();
+		}
+
 		const sx = canvas.width / Math.max(1, stageW);
 		const sy = canvas.height / Math.max(1, stageH);
 		ctx.setTransform(sx, 0, 0, sy, 0, 0);
+		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = 'high';
 		ctx.clearRect(0, 0, stageW, stageH);
 
 		if (!imgs.body) return;
+		const pxScale = Math.max(sx, sy);
 
 		const baseX = extraPad.left + boxW * 0.44;
 		const baseY = extraPad.top + boxH * 0.955;
@@ -1079,7 +1150,13 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 		ctx.translate(bodyX, bodyY);
 		ctx.rotate(rig.torsoRot);
 		ctx.scale(1 + rig.squash, 1 - rig.squash);
-		ctx.drawImage(imgs.body, -groundPivot.x * S, -groundPivot.y * S, baseW * S, baseH * S);
+		ctx.drawImage(
+			pickMip(mips.body, Math.max(baseW, baseH) * S * pxScale) || imgs.body,
+			-groundPivot.x * S,
+			-groundPivot.y * S,
+			baseW * S,
+			baseH * S
+		);
 
 		if (visorCfg) {
 			drawVisorOled(t, knockActive, knockP, activeOneShot);
@@ -1118,7 +1195,7 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			ctx.shadowBlur = 10 * S;
 			ctx.shadowOffsetX = 4 * S;
 			ctx.shadowOffsetY = 5 * S;
-			ctx.drawImage(rArmImg, -rPivotX, -rPivotY, rArmW, rArmH);
+			ctx.drawImage(pickMip(mips.rightArm, Math.max(rArmW, rArmH) * pxScale) || rArmImg, -rPivotX, -rPivotY, rArmW, rArmH);
 			ctx.restore();
 		}
 
@@ -1139,7 +1216,7 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			ctx.shadowBlur = 8 * S;
 			ctx.shadowOffsetX = -2 * S;
 			ctx.shadowOffsetY = 4 * S;
-			ctx.drawImage(lArmImg, -lPivotX, -lPivotY, lArmW, lArmH);
+			ctx.drawImage(pickMip(mips.leftArm, Math.max(lArmW, lArmH) * pxScale) || lArmImg, -lPivotX, -lPivotY, lArmW, lArmH);
 			ctx.restore();
 		}
 
@@ -1165,7 +1242,7 @@ export const createPuppetEntity = (container, spec, options = {}) => {
 			ctx.globalAlpha = clamp(rig.holoAlpha * 0.86, 0, 0.92);
 			ctx.shadowColor = activity === 'done' ? 'rgba(16, 185, 129, 0.5)' : rgbaStr(accentRgb, 0.45);
 			ctx.shadowBlur = 14 * S;
-			ctx.drawImage(holoImg, -holoW * 0.5, -holoH * 0.5, holoW, holoH);
+			ctx.drawImage(pickMip(mips.holo, Math.max(holoW, holoH) * pxScale) || holoImg, -holoW * 0.5, -holoH * 0.5, holoW, holoH);
 
 			if (activity === 'working') {
 				const scanY = -holoH * 0.46 + ((t * 1.1) % 1) * holoH * 0.92;

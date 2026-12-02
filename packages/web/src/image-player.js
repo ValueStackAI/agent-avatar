@@ -446,7 +446,7 @@ const FS_SRC = `
 		}
 		vec4 base = texture2D(uTex, uv);
 		if (base.a < 0.01) discard;
-		vec3 col = base.rgb;
+		vec3 col = base.rgb / max(base.a, 0.001);
 
 		if (uHasVisor > 0.5) {
 			vec2 d = (vUv - uVisor.xy) / max(vec2(0.01), uVisor.zw);
@@ -519,6 +519,68 @@ const compileShader = (gl, type, src) => {
 	return sh;
 };
 
+const nextPotSize = (n) => {
+	let p = 256;
+	while (p < n && p < 1024) p <<= 1;
+	return p;
+};
+
+const buildPotCanvas = (img) => {
+	const natW = img.naturalWidth || img.width || 512;
+	const natH = img.naturalHeight || img.height || 512;
+	const pw = nextPotSize(natW);
+	const ph = nextPotSize(natH);
+	const cv = document.createElement('canvas');
+	cv.width = pw;
+	cv.height = ph;
+	const ctx = cv.getContext('2d');
+	if (ctx) {
+		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(img, 0, 0, pw, ph);
+	}
+	return cv;
+};
+
+const buildMipChain = (img) => {
+	const chain = [img];
+	let cur = img;
+	let w = img.naturalWidth || img.width || 0;
+	let h = img.naturalHeight || img.height || 0;
+	while (Math.max(w, h) > 128) {
+		const nw = Math.max(32, Math.round(w * 0.5));
+		const nh = Math.max(32, Math.round(h * 0.5));
+		const cv = document.createElement('canvas');
+		cv.width = nw;
+		cv.height = nh;
+		const ctx = cv.getContext('2d');
+		if (!ctx) break;
+		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(cur, 0, 0, nw, nh);
+		chain.push(cv);
+		cur = cv;
+		w = nw;
+		h = nh;
+	}
+	return chain;
+};
+
+const pickMip = (chain, targetPx) => {
+	if (!chain || !chain.length) return null;
+	let chosen = chain[0];
+	for (let i = 1; i < chain.length; i++) {
+		const c = chain[i];
+		const dim = Math.max(c.naturalWidth || c.width || 0, c.naturalHeight || c.height || 0);
+		if (dim >= targetPx * 1.15) {
+			chosen = c;
+		} else {
+			break;
+		}
+	}
+	return chosen;
+};
+
 export const createImageEntity = (container, spec, options = {}) => {
 	const rig = spec.imageRig || {};
 	const accentRgb = hexToRgb(rig.accent || '#22d3ee');
@@ -569,6 +631,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 	let uLoc = null;
 	let baseTex = null;
 	let visorTex = null;
+	let anisoExt = null;
 	let indexCount = 0;
 	let fallbackCtx = null;
 
@@ -624,6 +687,10 @@ export const createImageEntity = (container, spec, options = {}) => {
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 			return tex;
 		};
+		anisoExt =
+			gl.getExtension('EXT_texture_filter_anisotropic') ||
+			gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') ||
+			gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
 		baseTex = mkTex(0);
 		visorTex = mkTex(1);
 
@@ -677,6 +744,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 	}
 
 	let loadedImg = null;
+	let mipChain = null;
 	let imgAspect = 1;
 	let corsTextureOk = false;
 
@@ -688,12 +756,25 @@ export const createImageEntity = (container, spec, options = {}) => {
 			if (destroyed) return;
 			loadedImg = img;
 			imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+			try {
+				mipChain = buildMipChain(img);
+			} catch {
+				mipChain = [img];
+			}
 			if (gl && baseTex) {
 				try {
+					const pot = buildPotCanvas(img);
 					gl.activeTexture(gl.TEXTURE0);
 					gl.bindTexture(gl.TEXTURE_2D, baseTex);
-					gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-					gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+					gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+					gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pot);
+					gl.generateMipmap(gl.TEXTURE_2D);
+					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+					if (anisoExt) {
+						const maxAniso = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+						gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+					}
 					corsTextureOk = true;
 				} catch {
 					corsTextureOk = false;
@@ -710,6 +791,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 				if (destroyed) return;
 				loadedImg = plain;
 				imgAspect = plain.naturalWidth / Math.max(1, plain.naturalHeight);
+				mipChain = [plain];
 				corsTextureOk = false;
 				gl = null;
 				fallbackCtx = glCanvas.getContext('2d');
@@ -725,10 +807,18 @@ export const createImageEntity = (container, spec, options = {}) => {
 	let stageH = 64;
 	let boxW = 64;
 	let boxH = 64;
+	let lastCssScale = 1;
 
 	const syncLayout = () => {
 		boxW = Math.max(24, container.offsetWidth || container.clientWidth || 64);
 		boxH = Math.max(24, container.offsetHeight || container.clientHeight || 64);
+		const rect = container.getBoundingClientRect();
+		const cssScale = Math.max(
+			1,
+			(rect.width || boxW) / Math.max(1, boxW),
+			(rect.height || boxH) / Math.max(1, boxH)
+		);
+		lastCssScale = cssScale;
 		stageW = boxW + stagePad.left + stagePad.right;
 		stageH = boxH + stagePad.top + stagePad.bottom;
 		stage.style.left = `${-stagePad.left}px`;
@@ -736,11 +826,14 @@ export const createImageEntity = (container, spec, options = {}) => {
 		stage.style.width = `${stageW}px`;
 		stage.style.height = `${stageH}px`;
 
-		const dpr = Math.min(2.5, Math.max(1.5, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1));
-		const minPx = Math.max(256, Math.round(Math.max(stageW, stageH) * dpr));
-		const scaleFactor = minPx / Math.max(1, Math.max(stageW, stageH));
-		const cw = Math.min(960, Math.max(64, Math.round(stageW * scaleFactor)));
-		const ch = Math.min(960, Math.max(64, Math.round(stageH * scaleFactor)));
+		const nativeDpr = Math.min(
+			3,
+			Math.max(1, ((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1) * cssScale)
+		);
+		const capScale = 1024 / Math.max(1, Math.max(stageW, stageH));
+		const scaleFactor = Math.min(nativeDpr, capScale);
+		const cw = Math.max(24, Math.round(stageW * scaleFactor));
+		const ch = Math.max(24, Math.round(stageH * scaleFactor));
 
 		if (glCanvas.width !== cw || glCanvas.height !== ch) {
 			glCanvas.width = cw;
@@ -1063,7 +1156,10 @@ export const createImageEntity = (container, spec, options = {}) => {
 
 		gl.activeTexture(gl.TEXTURE1);
 		gl.bindTexture(gl.TEXTURE_2D, visorTex);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
+		gl.generateMipmap(gl.TEXTURE_2D);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 	};
 
 	const isPartOn = (item) => (item?.id ? enabledParts[item.id] !== false : true);
@@ -1252,6 +1348,17 @@ export const createImageEntity = (container, spec, options = {}) => {
 
 	const renderFrame = (t) => {
 		if (destroyed) return;
+		const curW = Math.max(24, container.offsetWidth || container.clientWidth || 64);
+		const curH = Math.max(24, container.offsetHeight || container.clientHeight || 64);
+		const curRect = container.getBoundingClientRect();
+		const curCssScale = Math.max(
+			1,
+			(curRect.width || curW) / Math.max(1, curW),
+			(curRect.height || curH) / Math.max(1, curH)
+		);
+		if (curW !== boxW || curH !== boxH || Math.abs(curCssScale - lastCssScale) > 0.04) {
+			syncLayout();
+		}
 		const gazeGoal = explicitGaze || pointerTarget;
 		pointer[0] = lerp(pointer[0], gazeGoal[0], 0.12);
 		pointer[1] = lerp(pointer[1], gazeGoal[1], 0.12);
@@ -1461,10 +1568,13 @@ export const createImageEntity = (container, spec, options = {}) => {
 			const pivotX = stagePad.left + boxW * 0.5;
 			const pivotY = stagePad.top + boxH * 0.5 + drawH * 0.36;
 			fallbackCtx.save();
+			fallbackCtx.imageSmoothingEnabled = true;
+			fallbackCtx.imageSmoothingQuality = 'high';
 			fallbackCtx.translate(pivotX + cur.bendX * 6, pivotY - cur.bendY * 6);
 			fallbackCtx.rotate(cur.bendX * 0.14 + cur.headTilt * 0.18);
 			fallbackCtx.scale(1 + cur.squash * 0.05, 1 - cur.squash * 0.05);
-			fallbackCtx.drawImage(loadedImg, -drawW * 0.5, -drawH * 0.86, drawW, drawH);
+			const drawSrc = pickMip(mipChain, Math.max(drawW * sx, drawH * sy)) || loadedImg;
+			fallbackCtx.drawImage(drawSrc, -drawW * 0.5, -drawH * 0.86, drawW, drawH);
 			fallbackCtx.restore();
 		}
 

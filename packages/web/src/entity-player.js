@@ -6027,20 +6027,52 @@ const drawTo = (I, c, W, H, t) => {
 const draw = (I, t, seed = 0) => {
 	const cv = I.out, W = cv.width, H = cv.height;
 	const skinId = I.spec.skin || 'live';
+	const ss = I.ss || 1;
+	const rw = W * ss, rh = H * ss;
 	if (skinId === 'live') {
-		drawTo(I, I.ctx, W, H, t);
+		if (ss > 1) {
+			if (!I.ssBuf) I.ssBuf = document.createElement('canvas');
+			if (I.ssBuf.width !== rw || I.ssBuf.height !== rh) {
+				I.ssBuf.width = rw;
+				I.ssBuf.height = rh;
+			}
+			const sctx = I.ssBuf.getContext('2d');
+			drawTo(I, sctx, rw, rh, t);
+			I.ctx.setTransform(1, 0, 0, 1, 0, 0);
+			I.ctx.clearRect(0, 0, W, H);
+			I.ctx.imageSmoothingEnabled = true;
+			I.ctx.imageSmoothingQuality = 'high';
+			I.ctx.drawImage(I.ssBuf, 0, 0, rw, rh, 0, 0, W, H);
+		} else {
+			drawTo(I, I.ctx, W, H, t);
+		}
 		if (I.onDraw) I.onDraw(cv, t, seed);
 		return;
 	}
 	if (!I.skinBuf) I.skinBuf = document.createElement('canvas');
-	if (I.skinBuf.width !== W || I.skinBuf.height !== H) {
-		I.skinBuf.width = W;
-		I.skinBuf.height = H;
+	if (I.skinBuf.width !== rw || I.skinBuf.height !== rh) {
+		I.skinBuf.width = rw;
+		I.skinBuf.height = rh;
 	}
 	const sctx = I.skinBuf.getContext('2d');
-	drawTo(I, sctx, W, H, t);
+	drawTo(I, sctx, rw, rh, t);
 	const darkGround = ['glass', 'halo', 'aurora', 'liquid', 'core', 'flux', 'mesh', 'pod', 'ghost'].includes(I.spec.kind) || isDarkFaceFill(I.spec.faceFill);
-	applySkin(I.ctx, I.skinBuf, skinId, seed, !!I.spec.onDark, I.skinScratch, darkGround, true);
+	if (ss > 1) {
+		if (!I.ssBuf) I.ssBuf = document.createElement('canvas');
+		if (I.ssBuf.width !== rw || I.ssBuf.height !== rh) {
+			I.ssBuf.width = rw;
+			I.ssBuf.height = rh;
+		}
+		const bctx = I.ssBuf.getContext('2d');
+		applySkin(bctx, I.skinBuf, skinId, seed, !!I.spec.onDark, I.skinScratch, darkGround, true);
+		I.ctx.setTransform(1, 0, 0, 1, 0, 0);
+		I.ctx.clearRect(0, 0, W, H);
+		I.ctx.imageSmoothingEnabled = true;
+		I.ctx.imageSmoothingQuality = 'high';
+		I.ctx.drawImage(I.ssBuf, 0, 0, rw, rh, 0, 0, W, H);
+	} else {
+		applySkin(I.ctx, I.skinBuf, skinId, seed, !!I.spec.onDark, I.skinScratch, darkGround, true);
+	}
 	if (I.onDraw) I.onDraw(cv, t, seed);
 };
 const advanceInst = (I, t, dt, ignoreVis) => {
@@ -6052,24 +6084,25 @@ const advanceInst = (I, t, dt, ignoreVis) => {
 	const totalH = rh + pad.top + pad.bottom;
 	const rect = I.el.getBoundingClientRect();
 	const cssScale = Math.max(1, (rect.width || rw) / Math.max(1, rw), (rect.height || rh) / Math.max(1, rh));
-	const baseDpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
-	const minAnchor = Math.max(1, Math.min(rw, rh));
-	const rawScale = Math.max(baseDpr * cssScale, 320 / minAnchor);
+	const nativeDpr = Math.min(3, Math.max(1, (window.devicePixelRatio || 1) * cssScale));
 	const capScale = 960 / Math.max(1, Math.max(totalW, totalH));
-	const renderScale = Math.min(rawScale, capScale);
-	const w = Math.max(2, Math.round(totalW * renderScale));
-	const h = Math.max(2, Math.round(totalH * renderScale));
+	const outScale = Math.min(nativeDpr, capScale);
+	const w = Math.max(2, Math.round(totalW * outScale));
+	const h = Math.max(2, Math.round(totalH * outScale));
+	const ss = Math.min(w, h) < 192 && Math.max(w, h) * 2 <= 960 ? 2 : 1;
+	const drawScale = outScale * ss;
+	I.ss = ss;
 	I.stage = {
-		padLeft: pad.left * renderScale,
-		padTop: pad.top * renderScale,
-		padRight: pad.right * renderScale,
-		padBottom: pad.bottom * renderScale,
-		anchorW: rw * renderScale,
-		anchorH: rh * renderScale,
+		padLeft: pad.left * drawScale,
+		padTop: pad.top * drawScale,
+		padRight: pad.right * drawScale,
+		padBottom: pad.bottom * drawScale,
+		anchorW: rw * drawScale,
+		anchorH: rh * drawScale,
 		northBias: pad.top / Math.max(1, rh),
 	};
 	if (I.out.width !== w || I.out.height !== h) { I.out.width = w; I.out.height = h; I.dirty = true; I.lastStep = -1; }
-	I.dpr = Math.min(3, Math.max(1, (rw * renderScale) / Math.max(1, rw * cssScale)));
+	I.dpr = Math.min(4, Math.max(1, drawScale / Math.max(1, cssScale)));
 	step(I, t, dt);
 	const skinId = I.spec.skin || 'live';
 	const fps = I.spec.fps != null ? I.spec.fps : skinMeta(skinId).fps;
@@ -6112,7 +6145,7 @@ export const entityClock = {
 	},
 };
 
-const FRAMES = { head: { x: 0.5, y: 0.645, r: 0.245 }, full: { x: 0.5, y: 0.52, r: 0.265 }, thumb: { x: 0.5, y: 0.5, r: 0.36 } };
+const FRAMES = { head: { x: 0.5, y: 0.645, r: 0.245 }, full: { x: 0.5, y: 0.52, r: 0.265 }, thumb: { x: 0.5, y: 0.5, r: 0.415 } };
 
 const HEX = [];
 for (let i = -7; i <= 7; i++) {
@@ -6279,7 +6312,7 @@ export const createEntity = (el, spec, opts = {}) => {
 		setReducedMotion(v) { I.rm = !!v; if (I.rm) { I.rips = []; I.gs = []; } I.dirty = true; },
 
 		anchor() {
-			const H = out.height || 1, f = I.frame;
+			const H = (out.height || 1) * (I.ss || 1), f = I.frame;
 			return { x: f.x, y: f.y + I.hopY / H, r: f.r, rx: f.r };
 		},
 		destroy() {
@@ -6287,6 +6320,7 @@ export const createEntity = (el, spec, opts = {}) => {
 			reducedMQ.removeEventListener?.('change', onRM);
 			RD.insts.delete(I);
 			if (I.skinBuf) { I.skinBuf.width = 0; I.skinBuf.height = 0; I.skinBuf = null; }
+			if (I.ssBuf) { I.ssBuf.width = 0; I.ssBuf.height = 0; I.ssBuf = null; }
 			if (I.ghostBuf) { I.ghostBuf.width = 0; I.ghostBuf.height = 0; I.ghostBuf = null; }
 			disposeSkinScratch(I.skinScratch);
 			out.remove();
