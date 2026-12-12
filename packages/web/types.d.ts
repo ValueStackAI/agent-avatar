@@ -1,4 +1,5 @@
-export type AvatarKind = 'glass' | 'liquid' | 'core' | 'pod' | 'mesh' | 'ghost' | 'halo' | 'face' | 'image' | 'puppet';
+export type AvatarKind =
+	'glass' | 'liquid' | 'core' | 'pod' | 'mesh' | 'ghost' | 'halo' | 'face' | 'image' | 'puppet';
 
 export type AvatarStyle = 'live' | 'sketch' | 'riso' | 'hologram' | 'pixel' | 'crt' | 'chrome' | 'thermal';
 
@@ -151,20 +152,32 @@ export type AvatarController = {
 	syncStage: () => void;
 	setEnvironment: (env: { dark?: boolean; reducedMotion?: boolean }) => void;
 	handleAgUiEvent: (event: AgUiEvent) => void;
-	connectAgUi: (url: string, init?: RequestInit & { body?: unknown }) => { abort: () => void; done: Promise<void> };
+	connectAgUi: (
+		url: string,
+		init?: RequestInit & { body?: unknown },
+	) => { abort: () => void; done: Promise<void> };
 	destroy: () => void;
 };
 
 export declare const PROTOCOL_VERSION: 'agent-avatar/v1';
 export declare const DEFAULT_AVATAR_BEHAVIOR: Required<AvatarBehavior>;
-export declare const AVATAR_CATALOG: ReadonlyArray<{ id: AvatarKind; name: string; canEyes: boolean; canFill: boolean }>;
+export declare const AVATAR_CATALOG: ReadonlyArray<{
+	id: AvatarKind;
+	name: string;
+	canEyes: boolean;
+	canFill: boolean;
+}>;
 export declare const AVATAR_STYLES: ReadonlyArray<{ id: AvatarStyle; name: string }>;
 export declare const ACTIVITIES: ReadonlyArray<AvatarActivity>;
 export declare const AFFECTS: ReadonlyArray<AvatarAffect>;
 
 export declare const normalizeDescriptor: (input?: Partial<AvatarDescriptor>) => Required<AvatarDescriptor>;
-export declare const analyzeAvatarImage: (source: string | HTMLImageElement | Blob) => Promise<AvatarImageRig>;
-export declare const buildLocalFallbackPlan: (source: string | HTMLImageElement | Blob) => Promise<AvatarOnboardPlan>;
+export declare const analyzeAvatarImage: (
+	source: string | HTMLImageElement | Blob,
+) => Promise<AvatarImageRig>;
+export declare const buildLocalFallbackPlan: (
+	source: string | HTMLImageElement | Blob,
+) => Promise<AvatarOnboardPlan>;
 export declare const onboardAvatarImage: (
 	source: string | HTMLImageElement | Blob,
 	options?: {
@@ -173,7 +186,10 @@ export declare const onboardAvatarImage: (
 		onStage?: (info: { stage: string; label: string }) => void;
 	},
 ) => Promise<AvatarOnboardPlan>;
-export declare const classifyToolName: (toolName?: string, hintedCategory?: string | null) => 'searching' | 'tools' | 'handoff';
+export declare const classifyToolName: (
+	toolName?: string,
+	hintedCategory?: string | null,
+) => 'searching' | 'tools' | 'handoff';
 export declare const createAvatarController: (
 	container: HTMLElement,
 	descriptor?: Partial<AvatarDescriptor>,
@@ -201,7 +217,59 @@ export declare class AgentAvatarElement extends HTMLElement {
 	setAttention(target: string | Element | [number, number] | { x: number; y: number } | null): void;
 	setAnchors(anchors: Record<string, Element | null | undefined>): void;
 	handleAgUiEvent(ev: AgUiEvent): void;
-	connectAgUi(url: string, init?: RequestInit & { body?: unknown }): { abort: () => void; done: Promise<void> } | null;
+	connectAgUi(
+		url: string,
+		init?: RequestInit & { body?: unknown },
+	): { abort: () => void; done: Promise<void> } | null;
 }
 
 export declare const registerAvatarElement: (tagName?: string) => typeof AgentAvatarElement;
+
+export type StudioAction = AvatarActivity | AvatarAffect;
+export type StudioTool = 'cards' | 'steps' | 'window' | 'tray' | 'wrench';
+export type StudioProject = {
+	name: string;
+	eyes: 'round' | 'pill' | 'none';
+	iris: 'spectrum' | 'lagoon' | 'ember' | 'orchid';
+	skin: AvatarStyle;
+	dark: boolean;
+	activity: StudioAction;
+	tool: StudioTool;
+	framing: {
+		zoom: number;
+		offsetX: number;
+		offsetY: number;
+		autoTrim: boolean;
+		fit: 'contain' | 'cover' | 'fill';
+		shape: 'circle' | 'rounded' | 'square';
+	};
+} & (
+	| {
+			kind: 'gen';
+			images: { source: string; body: string };
+			faceMode: 'original' | 'eyes' | Exclude<AvatarKind, 'image' | 'puppet'>;
+	  }
+	| { kind: 'image'; imageUrl: string; imageRig: AvatarImageRig; faceMode: AvatarPuppetFaceMode }
+	| { kind: Exclude<AvatarKind, 'image' | 'puppet'> }
+);
+export declare const createStudioPlayer: (
+	canvas: HTMLCanvasElement,
+	project: StudioProject,
+) => Promise<{
+	render: (seconds: number, activity?: StudioAction, deltaSeconds?: number, tool?: StudioTool) => void;
+	look: (x: number | null, y?: number) => void;
+	destroy: () => void;
+}>;
+export declare const studioDuration: (activity: StudioAction) => number;
+export declare const studioPose: (activity: StudioAction) => number;
+type MotionRect = Pick<DOMRectReadOnly, 'left' | 'top' | 'right' | 'bottom'>;
+export declare const fitMotion: (options: {
+	slot: MotionRect;
+	clip: MotionRect;
+	avoid?: MotionRect[];
+	allowOverflow?: boolean;
+	maxScale?: number;
+	maxRise?: number;
+	gap?: number;
+	side?: 1 | -1;
+}) => { x: number; y: number; size: number; circle: boolean; rise: number } | null;

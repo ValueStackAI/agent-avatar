@@ -94,7 +94,41 @@ async def run_ag_ui(request: Request) -> Response:
 bun studio/serve.ts
 ```
 
-Open `http://127.0.0.1:4540/` to test all 8 avatars, 8 styles, 12 behaviours, typing choreography, and live SSE AG-UI event streams.
+Open [Avatar Studio](https://valuestackai.github.io/agent-avatar/studio/) or use `http://127.0.0.1:4540/` with the server above.
+
+Gen and eight live designs share 13 behaviours. Choose **Tools** to try cards, steps, window, tray or wrench. Change the face, iris or eyes where available, select a finish and adjust the framing. The chat preview adapts as a reply grows. The Agent events panel accepts an AG-UI stream over GET or runs example turns.
+
+**Upload image** accepts PNG, JPEG, WebP, AVIF and GIF up to 20 MB. The Studio uses a single frame and stores a resized copy and its part map in this browser. The local estimate works best on one character with a transparent background. Drag the selected box, resize its corner or move the pivot. The regions deform one surface. They cannot uncover hidden artwork, and uploads have one Tools motion.
+
+Uploads stay out of the public collection. Other users of the same browser profile and pages on the same origin can access browser storage. Only the optional **Send to Gemini** action sends an image to Google. It uses a key for that request. Keep exported images and project files private if they contain private artwork.
+
+### Use an exported project
+
+Save the JSON from **Export** and supply it to the web package. The project contains the selected motion, framing, appearance and image data or Gen asset URLs. Use a square canvas. Set the frame shape on the chat slot. The player leaves the full animation canvas transparent.
+
+```js
+import { createStudioPlayer, studioDuration, studioPose } from '@agent-avatar/web';
+
+const player = await createStudioPlayer(canvas, project);
+const start = performance.now();
+const duration = studioDuration(project.activity);
+let frame;
+const draw = now => {
+  player.render(((now - start) / 1000) % duration);
+  frame = requestAnimationFrame(draw);
+};
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  player.render(studioPose(project.activity));
+} else {
+  draw(start);
+}
+const dispose = () => {
+  cancelAnimationFrame(frame);
+  player.destroy();
+};
+```
+
+Use `fitMotion({ slot, clip, avoid, allowOverflow: true })` with rectangles from `getBoundingClientRect()`. Measure the slot, clipping boundary, message text and controls in the same coordinate system. Recalculate when the layout changes. Leave overflow disabled for a fixed frame. A null result means the slot is obstructed. Otherwise place a pointer-transparent overlay at the returned x and y with the given size. The rise is the available upward travel in pixels. Only animate the most recent agent message.
 
 ---
 

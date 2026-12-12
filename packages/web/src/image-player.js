@@ -1,11 +1,58 @@
-import { createEntity } from './entity-player.js';
+import { createMotion, durations } from './studio-motion.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 
+const engineClips = Object.freeze({
+	thinking: 'think',
+	searching: 'search',
+	working: 'tools',
+	sleeping: 'sleep',
+});
+const actionFor = (activity) =>
+	Object.hasOwn(engineClips, activity)
+		? engineClips[activity]
+		: Object.hasOwn(durations, activity)
+			? activity
+			: 'idle';
+const ease = (time, start, end) => {
+	const u = clamp((time - start) / (end - start), 0, 1);
+	return u * u * (3 - 2 * u);
+};
+const beat = (t, start, peak, end) => ease(t, start, peak) * (1 - ease(t, peak, end));
+const glance = (t) => ease(t, 0.4, 0.78) - ease(t, 1.45, 1.9) + ease(t, 2.7, 3.1) - ease(t, 3.52, 3.96);
+const searchSweep = (t) =>
+	-ease(t, 0, 0.78) + 2 * ease(t, 1.34, 2.55) - 0.78 * ease(t, 2.87, 3.32) - 0.22 * ease(t, 3.86, 4.48);
+const gazeFor = (action, t, pointer) => {
+	switch (action) {
+		case 'search':
+			return [searchSweep(t + 0.16), 0.48 * Math.sin(3.2 * t)];
+		case 'think': {
+			const up = ease(t, 0.54, 1.02) - ease(t, 3.8, 4.44);
+			return [0.58 * up - 0.3 * beat(t, 0, 0.37, 0.88), 0.5 * beat(t, 0, 0.37, 0.88) - 0.72 * up];
+		}
+		case 'waiting':
+			return [0.78 * glance(t), 0.55 * glance(t)];
+		case 'nudge':
+			return [0.79 * (1 - ease(t, 2.11, 2.82)), -0.08];
+		case 'tools':
+			return [0.66 * Math.sin((t * Math.PI * 4) / durations.tools), 0.6];
+		case 'reading':
+			return [0.61 * Math.sin(t * 6.28), 0.36];
+		default:
+			return pointer;
+	}
+};
+
 const hexToRgb = (hex) => {
 	const m = String(hex || '#22d3ee').replace('#', '');
-	const full = m.length === 3 ? m.split('').map((c) => c + c).join('') : m.padEnd(6, '0');
+	const full =
+		m.length === 3
+			? m
+					.split('')
+					.map((c) => c + c)
+					.join('')
+			: m.padEnd(6, '0');
 	const n = parseInt(full.slice(0, 6), 16);
 	if (Number.isNaN(n)) return [34, 211, 238];
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -371,13 +418,13 @@ const VS_SRC = `
 			? (1.0 - smoothstep(max(0.28, gY - 0.24), gY, v)) * 0.58
 			: (1.0 - smoothstep(gY - 0.34, gY, v));
 		float upper = uHasHead > 0.5
-			? rectWeight(aUv, uHeadRect, 0.05)
+			? rectWeight(aUv, uHeadRect, 0.085)
 			: (1.0 - smoothstep(0.14, 0.56, v));
 		float chest = smoothstep(0.18, 0.40, v) * (1.0 - smoothstep(0.54, max(0.58, gY - 0.06), v));
 
 		float handsW = uHasHands * rectWeight(aUv, uHandsRect, 0.035);
-		float lArmW = uHasLeftArm * rectWeight(aUv, uLeftArmRect, 0.04);
-		float rArmW = uHasRightArm * rectWeight(aUv, uRightArmRect, 0.04);
+		float lArmW = uHasLeftArm * rectWeight(aUv, uLeftArmRect, 0.085);
+		float rArmW = uHasRightArm * rectWeight(aUv, uRightArmRect, 0.085);
 		float legsW = uHasLegs * rectWeight(aUv, uLegsRect, 0.04);
 		float hairW = uHasHair * rectWeight(aUv, uHairRect, 0.045);
 
@@ -413,8 +460,8 @@ const VS_SRC = `
 			p.x += uGaze.x * 0.022 * upper;
 			p.y += (uBendY * 0.032 - uGaze.y * 0.018) * upper;
 		} else {
-			float ha = (uHeadTilt * 0.22 * upper) * spine;
-			p = rotAround(p, pivot, ha);
+			float ha = uHeadTilt * 0.22 * upper * spine;
+			p = rotAround(p, vec2(0.0, 0.13), ha);
 			p.x += (uBendX * 0.045 + uGaze.x * 0.028 * upper) * spine;
 			p.y += (uBendY * 0.045 - uGaze.y * 0.020 * upper) * spine;
 		}
@@ -670,6 +717,9 @@ const measureOpaqueBounds = (img) => {
 
 export const createImageEntity = (container, spec, options = {}) => {
 	const rig = spec.imageRig || {};
+	const manual = Number.isFinite(options.renderSize) && options.renderSize > 0;
+	const renderSize = manual ? Math.max(1, Math.round(options.renderSize)) : 0;
+	const startTime = () => (manual ? 0 : performance.now() * 0.001);
 	const accentRgb = hexToRgb(rig.accent || '#22d3ee');
 	const accentNorm = [accentRgb[0] / 255, accentRgb[1] / 255, accentRgb[2] / 255];
 	const styleNum = STYLE_CODE[spec.skin || 'live'] ?? 0;
@@ -678,7 +728,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 	let mood = options.mood || 'neutral';
 	let reducedMotion = !!options.reducedMotion;
 	let explicitGaze = null;
-	let enabledParts = { ...(rig.enabledParts || {}) };
+	let enabledParts = { ...rig.enabledParts };
 	let faceMode = rig.faceMode || 'original';
 	let framing = {
 		fit: spec.framing?.fit || 'contain',
@@ -688,18 +738,18 @@ export const createImageEntity = (container, spec, options = {}) => {
 		offsetY: Number.isFinite(spec.framing?.offsetY) ? spec.framing.offsetY : 0,
 	};
 	let contentBounds = { minX: 0, maxX: 1, minY: 0, maxY: 1 };
-	let faceCoreHost = null;
+	let faceCoreCanvas = null;
 	let faceCoreKind = null;
 	let faceCoreEntity = null;
 	let pointerTarget = [0, 0];
 	let pointer = [0, 0];
 	let stagePad = { top: 0, right: 0, bottom: 0, left: 0 };
-	let stateEnteredAt = performance.now() * 0.001;
+	let stateEnteredAt = startTime();
 	let oneShot = null;
 	let oneShotStart = 0;
 	let pulseEnergy = 0;
 	let blinkState = 0;
-	let nextBlinkAt = performance.now() * 0.001 + 2.4;
+	let nextBlinkAt = startTime() + 2.4;
 	let destroyed = false;
 	let rafId = 0;
 
@@ -707,10 +757,12 @@ export const createImageEntity = (container, spec, options = {}) => {
 	stage.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:visible;';
 	container.appendChild(stage);
 
-	const glCanvas = document.createElement('canvas');
-	glCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;';
+	let glCanvas = document.createElement('canvas');
+	glCanvas.style.cssText =
+		'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;';
 	const fxCanvas = document.createElement('canvas');
-	fxCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;';
+	fxCanvas.style.cssText =
+		'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;';
 	stage.appendChild(glCanvas);
 	stage.appendChild(fxCanvas);
 
@@ -732,6 +784,8 @@ export const createImageEntity = (container, spec, options = {}) => {
 	let visorTex = null;
 	let anisoExt = null;
 	let indexCount = 0;
+	let vbo = null;
+	let ibo = null;
 	let fallbackCtx = null;
 
 	const initWebGL = () => {
@@ -744,6 +798,8 @@ export const createImageEntity = (container, spec, options = {}) => {
 		gl.attachShader(prog, vs);
 		gl.attachShader(prog, fs);
 		gl.linkProgram(prog);
+		gl.deleteShader(vs);
+		gl.deleteShader(fs);
 		if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
 		gl.useProgram(prog);
 		glProgram = prog;
@@ -765,14 +821,14 @@ export const createImageEntity = (container, spec, options = {}) => {
 		}
 		indexCount = idx.length;
 
-		const vbo = gl.createBuffer();
+		vbo = gl.createBuffer();
 		gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
 		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
 		const locUv = gl.getAttribLocation(prog, 'aUv');
 		gl.enableVertexAttribArray(locUv);
 		gl.vertexAttribPointer(locUv, 2, gl.FLOAT, false, 0, 0);
 
-		const ibo = gl.createBuffer();
+		ibo = gl.createBuffer();
 		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
 		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
 
@@ -792,6 +848,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 			gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
 		baseTex = mkTex(0);
 		visorTex = mkTex(1);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 
 		const U = (name) => gl.getUniformLocation(prog, name);
 		uLoc = {
@@ -851,72 +908,76 @@ export const createImageEntity = (container, spec, options = {}) => {
 		return true;
 	};
 
-	const useWebGL = initWebGL();
-	if (!useWebGL) {
+	const disposeGL = () => {
+		if (!gl) return;
+		gl.deleteTexture(baseTex);
+		gl.deleteTexture(visorTex);
+		gl.deleteBuffer(vbo);
+		gl.deleteBuffer(ibo);
+		gl.deleteProgram(glProgram);
+		gl.getExtension('WEBGL_lose_context')?.loseContext();
 		gl = null;
+	};
+
+	const useCanvas2D = () => {
+		if (gl) {
+			disposeGL();
+			const replacement = glCanvas.cloneNode();
+			glCanvas.replaceWith(replacement);
+			glCanvas = replacement;
+		}
 		fallbackCtx = glCanvas.getContext('2d');
-	}
+	};
+	if (!initWebGL()) useCanvas2D();
 
 	let loadedImg = null;
 	let mipChain = null;
 	let imgAspect = 1;
-	let corsTextureOk = false;
 
-	const loadSource = () => {
-		if (!spec.imageUrl) return;
-		const img = new Image();
-		img.crossOrigin = 'anonymous';
-		img.onload = () => {
+	const loadSource = async () => {
+		if (!spec.imageUrl) throw new Error('Choose an image to animate.');
+		let img;
+		try {
+			img = await loadImageElement(spec.imageUrl);
+		} catch {
 			if (destroyed) return;
-			loadedImg = img;
-			imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
-			contentBounds = measureOpaqueBounds(img);
+			if (manual || typeof spec.imageUrl !== 'string' || !/^https?:/.test(spec.imageUrl)) {
+				throw new Error('Could not load the avatar image.');
+			}
+			img = new Image();
+			img.src = spec.imageUrl;
+			await img.decode();
+			if (destroyed) return;
+			useCanvas2D();
+		}
+		if (destroyed) return;
+		imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+		contentBounds = measureOpaqueBounds(img);
+		if (gl && baseTex) {
 			try {
-				mipChain = buildMipChain(img);
-			} catch {
-				mipChain = [img];
-			}
-			if (gl && baseTex) {
-				try {
-					const pot = buildPotCanvas(img);
-					gl.activeTexture(gl.TEXTURE0);
-					gl.bindTexture(gl.TEXTURE_2D, baseTex);
-					gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-					gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pot);
-					gl.generateMipmap(gl.TEXTURE_2D);
-					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-					if (anisoExt) {
-						const maxAniso = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
-						gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
-					}
-					corsTextureOk = true;
-				} catch {
-					corsTextureOk = false;
-					gl = null;
-					fallbackCtx = glCanvas.getContext('2d');
+				const pot = buildPotCanvas(img);
+				gl.activeTexture(gl.TEXTURE0);
+				gl.bindTexture(gl.TEXTURE_2D, baseTex);
+				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pot);
+				gl.generateMipmap(gl.TEXTURE_2D);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+				if (anisoExt) {
+					const maxAniso = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
+					gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
 				}
+				if (gl.getError() !== gl.NO_ERROR) useCanvas2D();
+			} catch {
+				useCanvas2D();
 			}
-			renderFrame(performance.now() * 0.001);
-		};
-		img.onerror = () => {
-			if (destroyed || img.crossOrigin === null) return;
-			const plain = new Image();
-			plain.onload = () => {
-				if (destroyed) return;
-				loadedImg = plain;
-				imgAspect = plain.naturalWidth / Math.max(1, plain.naturalHeight);
-				mipChain = [plain];
-				corsTextureOk = false;
-				gl = null;
-				fallbackCtx = glCanvas.getContext('2d');
-				renderFrame(performance.now() * 0.001);
-			};
-			plain.src = spec.imageUrl;
-		};
-		img.src = spec.imageUrl;
+		}
+		if (!gl) {
+			if (!fallbackCtx) throw new Error('Cannot create a drawing surface.');
+			mipChain = buildMipChain(img);
+		}
+		loadedImg = img;
+		if (!manual) renderFrame(startTime());
 	};
-	loadSource();
 
 	let stageW = 64;
 	let stageH = 64;
@@ -925,14 +986,12 @@ export const createImageEntity = (container, spec, options = {}) => {
 	let lastCssScale = 1;
 
 	const syncLayout = () => {
-		boxW = Math.max(24, container.offsetWidth || container.clientWidth || 64);
-		boxH = Math.max(24, container.offsetHeight || container.clientHeight || 64);
-		const rect = container.getBoundingClientRect();
-		const cssScale = Math.max(
-			1,
-			(rect.width || boxW) / Math.max(1, boxW),
-			(rect.height || boxH) / Math.max(1, boxH)
-		);
+		boxW = renderSize || Math.max(24, container.offsetWidth || container.clientWidth || 64);
+		boxH = renderSize || Math.max(24, container.offsetHeight || container.clientHeight || 64);
+		const rect = manual ? null : container.getBoundingClientRect();
+		const cssScale = manual
+			? 1
+			: Math.max(1, (rect.width || boxW) / Math.max(1, boxW), (rect.height || boxH) / Math.max(1, boxH));
 		lastCssScale = cssScale;
 		stageW = boxW + stagePad.left + stagePad.right;
 		stageH = boxH + stagePad.top + stagePad.bottom;
@@ -943,12 +1002,12 @@ export const createImageEntity = (container, spec, options = {}) => {
 
 		const nativeDpr = Math.min(
 			3,
-			Math.max(1, ((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1) * cssScale)
+			Math.max(1, ((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1) * cssScale),
 		);
 		const capScale = 1024 / Math.max(1, Math.max(stageW, stageH));
-		const scaleFactor = Math.min(nativeDpr, capScale);
-		const cw = Math.max(24, Math.round(stageW * scaleFactor));
-		const ch = Math.max(24, Math.round(stageH * scaleFactor));
+		const scaleFactor = manual ? 1 : Math.min(nativeDpr, capScale);
+		const cw = manual ? stageW : Math.max(24, Math.round(stageW * scaleFactor));
+		const ch = manual ? stageH : Math.max(24, Math.round(stageH * scaleFactor));
 
 		if (glCanvas.width !== cw || glCanvas.height !== ch) {
 			glCanvas.width = cw;
@@ -969,45 +1028,38 @@ export const createImageEntity = (container, spec, options = {}) => {
 		if (r.width < 2 || r.height < 2) return;
 		const cx = r.left + r.width * 0.5;
 		const cy = r.top + r.height * 0.36;
-		pointerTarget = [
-			clamp((ev.clientX - cx) / 260, -1, 1),
-			clamp((ev.clientY - cy) / 200, -1, 1),
-		];
+		pointerTarget = [clamp((ev.clientX - cx) / 260, -1, 1), clamp((ev.clientY - cy) / 200, -1, 1)];
 	};
-	if (typeof window !== 'undefined') {
+	if (!manual && typeof window !== 'undefined') {
 		window.addEventListener('pointermove', onPointerMove, { passive: true });
 	}
 
-	const ensureFaceCore = (kind) => {
-		if (faceCoreEntity && faceCoreKind === kind) return faceCoreEntity;
-		if (faceCoreEntity) {
-			faceCoreEntity.destroy();
-			faceCoreEntity = null;
-		}
-		if (!faceCoreHost) {
-			faceCoreHost = document.createElement('div');
-			faceCoreHost.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:160px;height:160px;pointer-events:none;opacity:0;';
-			document.body.appendChild(faceCoreHost);
-		}
-		faceCoreKind = kind;
-		faceCoreEntity = createEntity(
-			faceCoreHost,
-			{ kind, onDark: true, skin: 'live', eyes: false, faceFill: 'open', seed: 101 },
-			{ activity, mood, framing: 'thumb', reducedMotion },
-		);
-		return faceCoreEntity;
+	const destroyFaceCore = () => {
+		faceCoreEntity = null;
+		faceCoreKind = null;
+		faceCoreCanvas = null;
 	};
 
-	const destroyFaceCore = () => {
-		if (faceCoreEntity) {
-			faceCoreEntity.destroy();
-			faceCoreEntity = null;
-			faceCoreKind = null;
+	const drawFaceCore = (t, oneShotKind) => {
+		if (options.visorCanvas) return options.visorCanvas;
+		if (faceCoreKind !== faceMode) {
+			faceCoreCanvas = document.createElement('canvas');
+			faceCoreCanvas.width = faceCoreCanvas.height = 384;
+			faceCoreEntity = createMotion(faceCoreCanvas, { kind: faceMode, eyes: 'none', isVisor: true });
+			faceCoreKind = faceMode;
 		}
-		if (faceCoreHost) {
-			faceCoreHost.remove();
-			faceCoreHost = null;
-		}
+		const action =
+			oneShotKind === 'surprise'
+				? 'surprised'
+				: oneShotKind === 'hop'
+					? 'happy'
+					: oneShotKind || actionFor(activity);
+		const elapsed = Math.max(0, t - (oneShotKind ? oneShotStart : stateEnteredAt));
+		const clip = Object.hasOwn(durations, action) ? action : 'idle';
+		if (explicitGaze || pointer[0] || pointer[1]) faceCoreEntity.look(pointer[0], pointer[1]);
+		else faceCoreEntity.look(null);
+		faceCoreEntity.render(elapsed % durations[clip], clip);
+		return faceCoreCanvas;
 	};
 
 	const computePlacement = () => {
@@ -1019,7 +1071,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 		const contentW = bw * imgAspect;
 		const contentH = bh;
 		const hasPad = stagePad.top > 0 || stagePad.bottom > 0 || stagePad.left > 0 || stagePad.right > 0;
-		const padFactor = hasPad ? 0.94 : 0.98;
+		const padFactor = manual ? 0.82 : hasPad ? 0.94 : 0.98;
 		const scaleH = (boxH * padFactor) / Math.max(0.01, contentH);
 		const scaleW = (boxW * padFactor) / Math.max(0.01, contentW);
 		const baseH =
@@ -1042,29 +1094,20 @@ export const createImageEntity = (container, spec, options = {}) => {
 		return { drawW, drawH, imgLeft, imgTop, imgCenterX, imgCenterY, ndcScale, centerX, centerY };
 	};
 
-	const drawVisor = (t, activeMood, oneShotKind, oneShotProg) => {
-		if (!vCtx || !gl || !visorTex || !rig.visor) return;
-		if (faceMode === 'original') return;
+	const drawVisor = (t, activeMood, oneShotKind) => {
+		if (!vCtx || !rig.visor) return;
+		if (faceMode === 'original' && !options.visorCanvas) return;
 		const ctx = vCtx;
 		const w = 256;
 		const h = 256;
 		const cx = 128;
 		const cy = 128;
 
-		if (faceMode === 'liquid' || faceMode === 'glass') {
+		if (options.visorCanvas || faceMode === 'liquid' || faceMode === 'glass') {
 			ctx.fillStyle = '#03080e';
 			ctx.fillRect(0, 0, w, h);
-			const core = ensureFaceCore(faceMode);
-			const coreCanvas = faceCoreHost?.querySelector('canvas');
-			if (core && coreCanvas && coreCanvas.width > 0 && coreCanvas.height > 0) {
-				ctx.drawImage(coreCanvas, 0, 0, coreCanvas.width, coreCanvas.height, -12, -12, w + 24, h + 24);
-			}
-			gl.activeTexture(gl.TEXTURE1);
-			gl.bindTexture(gl.TEXTURE_2D, visorTex);
-			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
-			gl.generateMipmap(gl.TEXTURE_2D);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+			const coreCanvas = drawFaceCore(t, oneShotKind);
+			ctx.drawImage(coreCanvas, -68, -68, w + 136, h + 136);
 			return;
 		}
 
@@ -1143,7 +1186,10 @@ export const createImageEntity = (container, spec, options = {}) => {
 				ctx.arc(0, 0, 72, t * 1.3, t * 1.3 + 1.35);
 				ctx.stroke();
 				for (let i = 0; i < 5; i++) {
-					const amp = 14 + Math.abs(Math.sin(t * (activity === 'working' ? 8 : 3.2) + i * 1.1)) * (activity === 'working' ? 42 : 24);
+					const amp =
+						14 +
+						Math.abs(Math.sin(t * (activity === 'working' ? 8 : 3.2) + i * 1.1)) *
+							(activity === 'working' ? 42 : 24);
 					ctx.fillStyle = brightHex;
 					ctx.beginPath();
 					ctx.roundRect((i - 2) * 18 - 4, -amp * 0.5, 8, amp, 4);
@@ -1151,12 +1197,6 @@ export const createImageEntity = (container, spec, options = {}) => {
 				}
 			}
 			ctx.restore();
-			gl.activeTexture(gl.TEXTURE1);
-			gl.bindTexture(gl.TEXTURE_2D, visorTex);
-			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
-			gl.generateMipmap(gl.TEXTURE_2D);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 			return;
 		}
 
@@ -1417,19 +1457,19 @@ export const createImageEntity = (container, spec, options = {}) => {
 			}
 			ctx.restore();
 		}
-
-		gl.activeTexture(gl.TEXTURE1);
-		gl.bindTexture(gl.TEXTURE_2D, visorTex);
-		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
-		gl.generateMipmap(gl.TEXTURE_2D);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 	};
 
 	const isPartOn = (item) => (item?.id ? enabledParts[item.id] !== false : true);
-	const findPart = (role) => (Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === role && isPartOn(p)) : null);
+	const findPart = (role) =>
+		Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === role && isPartOn(p)) : null;
 	const findArtifacts = (role) =>
 		Array.isArray(rig.artifacts) ? rig.artifacts.filter((a) => a.role === role && isPartOn(a)) : [];
+
+	const liftPixels = (place) => {
+		if (rig.archetype === 'seated-desk') return 0;
+		const room = Math.max(0, place.imgTop + place.drawH * contentBounds.minY);
+		return cur.lift * Math.min(room * 0.72, boxH * 0.12);
+	};
 
 	const drawFx = (t, oneShotKind) => {
 		if (!fxCtx) return;
@@ -1437,13 +1477,13 @@ export const createImageEntity = (container, spec, options = {}) => {
 		const cx = stagePad.left + boxW * 0.5;
 		const cy = stagePad.top + boxH * 0.5;
 		const r = Math.min(boxW, boxH) * 0.5;
-		const scale = Math.max(0.65, r / 36);
+		const scale = manual ? r / 36 : Math.max(0.65, r / 36);
 
 		const place = computePlacement();
 		const drawW = place.drawW;
 		const drawH = place.drawH;
 		const imgLeft = place.imgLeft;
-		const imgTop = place.imgTop;
+		const imgTop = place.imgTop - liftPixels(place);
 
 		fxCtx.save();
 
@@ -1460,7 +1500,14 @@ export const createImageEntity = (container, spec, options = {}) => {
 				fxCtx.fill();
 			} else if (activity === 'thinking' || activity === 'working' || activity === 'searching') {
 				const pulse = 0.14 + 0.1 * Math.sin(t * (activity === 'working' ? 8.5 : 3.2));
-				const g = fxCtx.createRadialGradient(mx + mw * 0.5, my + mh * 0.5, 2, mx + mw * 0.5, my + mh * 0.5, Math.max(mw, mh) * 0.85);
+				const g = fxCtx.createRadialGradient(
+					mx + mw * 0.5,
+					my + mh * 0.5,
+					2,
+					mx + mw * 0.5,
+					my + mh * 0.5,
+					Math.max(mw, mh) * 0.85,
+				);
 				g.addColorStop(0, rgbaStr(accentRgb, pulse * 1.4));
 				g.addColorStop(1, rgbaStr(accentRgb, 0));
 				fxCtx.fillStyle = g;
@@ -1534,49 +1581,132 @@ export const createImageEntity = (container, spec, options = {}) => {
 				fxCtx.fillStyle = rgbaStr(accentRgb, alpha);
 				fxCtx.fillText(i === 2 ? 'Z' : 'z', x, y);
 			}
-		} else if (activity === 'working') {
-			for (let i = 0; i < 4; i++) {
-				const a = t * 2.5 + i * 1.57;
-				const x = cx + Math.cos(a) * r * 0.88;
-				const y = cy - r * 0.14 + Math.sin(a) * r * 0.34;
-				const front = Math.sin(a) > 0 ? 0.88 : 0.28;
-				fxCtx.fillStyle = rgbaStr(accentRgb, front);
+		} else if (activity === 'working' && !typingPart && !rig.holo) {
+			const reach = Math.sin(((t - stateEnteredAt) * Math.PI * 4) / durations.tools);
+			const width = r * 0.84;
+			fxCtx.translate(cx - width / 2, cy + r * 0.4 + cur.tapPulse * r * 0.027);
+			fxCtx.fillStyle = '#11182ef0';
+			fxCtx.strokeStyle = rgbaStr(accentRgb, 1);
+			fxCtx.lineWidth = 1.2 * scale;
+			fxCtx.beginPath();
+			fxCtx.roundRect(0, 0, width, r * 0.31, r * 0.09);
+			fxCtx.fill();
+			fxCtx.stroke();
+			for (let i = -1; i <= 1; i++) {
+				const highlight = Math.max(0, 1 - Math.abs(reach - i));
 				fxCtx.beginPath();
-				fxCtx.arc(x, y, (front > 0.5 ? 2.6 : 1.7) * scale, 0, Math.PI * 2);
+				fxCtx.fillStyle = rgbaStr(accentRgb, 0.35 + 0.65 * highlight);
+				fxCtx.roundRect(
+					width * (0.4 + i * 0.28),
+					r * (0.08 - 0.12 * highlight),
+					width * 0.2,
+					r * 0.15,
+					r * 0.036,
+				);
 				fxCtx.fill();
 			}
 		} else if (activity === 'thinking') {
-			const north = Math.min(r * 1.15, Math.max(14, stagePad.top * 0.45));
-			for (let i = 0; i < 3; i++) {
-				const p = (t * 0.52 + i / 3) % 1;
-				const x = cx + (i - 1) * 9 * scale + Math.sin(p * 4 + i) * 3.5 * scale;
-				const y = cy - r * 0.78 - p * north;
-				const alpha = Math.sin(p * Math.PI) * 0.75;
-				fxCtx.fillStyle = rgbaStr(accentRgb, alpha);
+			const phase = (t - stateEnteredAt) % durations.think;
+			const open = ease(phase, 0.43, 0.92) - ease(phase, 3.89, 4.4);
+			const idea = ease(phase, 2.94, 3.23) - ease(phase, 3.7, 3.95);
+			const head = findPart('head')?.bbox || findPart('face')?.bbox;
+			const headTop = imgTop + drawH * (head?.y ?? contentBounds.minY);
+			const center = head ? head.x + head.w * 0.5 : (rig.visor?.cx ?? 0.5);
+			const side = rig.holo ? (rig.holo.x + rig.holo.w / 2 > center ? -1 : 1) : center > 0.58 ? -1 : 1;
+			const headX = imgLeft + drawW * center;
+			const x = clamp(
+				headX + side * (r * 0.49 + drawW * (head?.w ?? 0.36) * 0.24),
+				0.34 * r,
+				stageW - 0.34 * r,
+			);
+			const y = clamp(headTop - 0.06 * r, 0.19 * r, stageH - 0.22 * r);
+			fxCtx.globalAlpha = open;
+			fxCtx.strokeStyle = rgbaStr(accentRgb, 1);
+			fxCtx.lineWidth = scale * 1.12;
+			fxCtx.fillStyle = '#12192d';
+			for (let i = 0; i < 2; i++) {
 				fxCtx.beginPath();
-				fxCtx.arc(x, y, (1.8 + p * 2.0) * scale, 0, Math.PI * 2);
+				fxCtx.arc(
+					x - side * r * (0.26 - i * 0.08),
+					y + r * (0.25 - i * 0.09),
+					r * (0.035 + i * 0.018) * open,
+					0,
+					Math.PI * 2,
+				);
+				fxCtx.fill();
+				fxCtx.stroke();
+			}
+			fxCtx.translate(x, y);
+			const size = 0.72 + 0.28 * open + 0.1 * idea;
+			fxCtx.scale(size, size);
+			fxCtx.beginPath();
+			fxCtx.roundRect(-r * 0.28, -r * 0.16, r * 0.56, r * 0.32, r * 0.15);
+			fxCtx.fill();
+			fxCtx.stroke();
+			fxCtx.fillStyle = '#f3fcff';
+			fxCtx.globalAlpha = open * (1 - idea);
+			for (let i = -1; i <= 1; i++) {
+				fxCtx.beginPath();
+				fxCtx.arc(i * r * 0.13, -Math.sin(phase * 6 - i * 1.6) * r * 0.033, 0.046 * r, 0, Math.PI * 2);
 				fxCtx.fill();
 			}
-		} else if (activity === 'searching') {
-			const a = t * 2.6;
-			fxCtx.strokeStyle = rgbaStr(accentRgb, 0.55);
-			fxCtx.lineWidth = 1.8 * scale;
+			fxCtx.globalAlpha = open * idea;
+			fxCtx.fillStyle = '#ffde71';
 			fxCtx.beginPath();
-			fxCtx.arc(cx, cy - r * 0.1, r * 0.94, a, a + 1.1);
+			fxCtx.arc(0, -r * 0.03, r * 0.075, 0, Math.PI * 2);
+			fxCtx.roundRect(-r * 0.04, r * 0.062, r * 0.08, r * 0.027, r * 0.012);
+			fxCtx.fill();
+		} else if (activity === 'searching') {
+			const phase = (t - stateEnteredAt) % durations.search;
+			const scan = searchSweep(phase + 0.16);
+			const x = cx + scan * r * 0.5;
+			const y = cy - r * (0.2 - 0.12 * Math.sin(phase * 3.2));
+			const radius = r * 0.26;
+			fxCtx.globalAlpha = ease(phase, 0, 0.37) - ease(phase, 4.12, 4.54);
+			fxCtx.save();
+			fxCtx.beginPath();
+			fxCtx.arc(x, y, radius, 0, 2 * Math.PI);
+			fxCtx.clip();
+			fxCtx.translate(x, y);
+			fxCtx.scale(1.48, 1.48);
+			fxCtx.drawImage(glCanvas, -x, -y, stageW, stageH);
+			fxCtx.restore();
+			fxCtx.translate(x, y);
+			fxCtx.rotate(-scan * 0.28);
+			fxCtx.lineCap = 'round';
+			for (const [width, color] of [
+				[3.8, '#151b31'],
+				[1.8, rgbaStr(accentRgb, 1)],
+			]) {
+				fxCtx.lineWidth = width * scale;
+				fxCtx.strokeStyle = color;
+				fxCtx.beginPath();
+				fxCtx.arc(0, 0, radius, 0, 2 * Math.PI);
+				fxCtx.moveTo(radius * 0.7, radius * 0.7);
+				fxCtx.lineTo(radius * 1.65, radius * 1.65);
+				fxCtx.stroke();
+			}
+			fxCtx.strokeStyle = '#ffffffbf';
+			fxCtx.lineWidth = 1.1 * scale;
+			fxCtx.beginPath();
+			fxCtx.arc(0, 0, radius * 0.74, 3.37, 4.35);
 			fxCtx.stroke();
 		} else if (activity === 'done') {
-			const dt = clamp((t - stateEnteredAt) / 0.85, 0, 1);
-			if (dt < 1) {
-				for (let i = 0; i < 8; i++) {
-					const a = (i / 8) * Math.PI * 2 + 0.3;
-					const dist = r * (0.45 + dt * 0.72);
-					const x = cx + Math.cos(a) * dist;
-					const y = cy - r * 0.18 + Math.sin(a) * dist * 0.75;
-					const alpha = (1 - dt) * 0.9;
-					fxCtx.fillStyle = i % 2 === 0 ? `rgba(16,185,129,${alpha.toFixed(2)})` : rgbaStr(accentRgb, alpha);
-					fxCtx.beginPath();
-					fxCtx.arc(x, y, 2.8 * (1 - dt * 0.4) * scale, 0, Math.PI * 2);
-					fxCtx.fill();
+			const dt = clamp((t - stateEnteredAt - 0.31) / 0.88, 0, 1);
+			if (dt > 0 && dt < 1) {
+				for (let i = 0; i < 12; i++) {
+					const angle = (i / 12) * Math.PI * 2 + 0.3;
+					const dist = r * (0.3 + 0.6 * (1 - (1 - dt) ** 3));
+					fxCtx.save();
+					fxCtx.translate(
+						cx + Math.cos(angle) * dist,
+						cy - r * 0.23 + Math.sin(angle) * dist * 0.72 + dt * dt * r * 0.32,
+					);
+					fxCtx.rotate(angle + dt * 4);
+					fxCtx.globalAlpha = 1 - ease(dt, 0.48, 1);
+					fxCtx.fillStyle = i % 3 === 0 ? '#ffda73' : i % 3 === 1 ? '#fb6799' : rgbaStr(accentRgb, 1);
+					fxCtx.fillRect(-scale, -2.3 * scale, 2 * scale, 4.6 * scale);
+					fxCtx.restore();
 				}
 			}
 		} else if (oneShotKind === 'confused' || mood === 'confused') {
@@ -1595,6 +1725,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 	};
 
 	const cur = {
+		lift: 0,
 		bendX: 0,
 		bendY: 0,
 		headTilt: 0,
@@ -1610,24 +1741,31 @@ export const createImageEntity = (container, spec, options = {}) => {
 	};
 
 	const renderFrame = (t) => {
-		if (destroyed) return;
-		const curW = Math.max(24, container.offsetWidth || container.clientWidth || 64);
-		const curH = Math.max(24, container.offsetHeight || container.clientHeight || 64);
-		const curRect = container.getBoundingClientRect();
-		const curCssScale = Math.max(
-			1,
-			(curRect.width || curW) / Math.max(1, curW),
-			(curRect.height || curH) / Math.max(1, curH)
-		);
-		if (curW !== boxW || curH !== boxH || Math.abs(curCssScale - lastCssScale) > 0.04) {
-			syncLayout();
+		if (destroyed || !loadedImg) return;
+		if (!manual) {
+			const curW = Math.max(24, container.offsetWidth || container.clientWidth || 64);
+			const curH = Math.max(24, container.offsetHeight || container.clientHeight || 64);
+			const curRect = container.getBoundingClientRect();
+			const curCssScale = Math.max(
+				1,
+				(curRect.width || curW) / Math.max(1, curW),
+				(curRect.height || curH) / Math.max(1, curH),
+			);
+			if (curW !== boxW || curH !== boxH || Math.abs(curCssScale - lastCssScale) > 0.04) {
+				syncLayout();
+			}
 		}
 		const gazeGoal = explicitGaze || pointerTarget;
-		pointer[0] = lerp(pointer[0], gazeGoal[0], 0.12);
-		pointer[1] = lerp(pointer[1], gazeGoal[1], 0.12);
-		pulseEnergy = Math.max(0, pulseEnergy - 0.035);
-
-		if (t >= nextBlinkAt) {
+		const elapsed = Math.max(0, t - stateEnteredAt);
+		const action = actionFor(activity);
+		const phase = elapsed % durations[action];
+		const gaze = !reducedMotion && (manual || !explicitGaze) ? gazeFor(action, phase, gazeGoal) : gazeGoal;
+		pointer[0] = manual ? gaze[0] : lerp(pointer[0], gaze[0], 0.12);
+		pointer[1] = manual ? gaze[1] : lerp(pointer[1], gaze[1], 0.12);
+		if (!manual) pulseEnergy = Math.max(0, pulseEnergy - 0.035);
+		if (manual) {
+			blinkState = Math.max(0, 1 - Math.abs((t % 3.5) - 2.4) / 0.09);
+		} else if (t >= nextBlinkAt) {
 			const bp = (t - nextBlinkAt) / 0.16;
 			if (bp < 1) blinkState = Math.sin(bp * Math.PI);
 			else {
@@ -1640,16 +1778,19 @@ export const createImageEntity = (container, spec, options = {}) => {
 		let oneShotProg = 0;
 		if (oneShot) {
 			const elapsed = t - oneShotStart;
-			const dur = oneShot === 'confused' ? 1.85 : 1.15;
-			if (elapsed < dur) {
+			const clip = oneShot === 'surprise' ? 'surprised' : oneShot;
+			const dur =
+				manual && Object.hasOwn(durations, clip) ? durations[clip] : oneShot === 'confused' ? 1.85 : 1.15;
+			if (elapsed >= 0 && elapsed < dur) {
 				oneShotKind = oneShot;
 				oneShotProg = elapsed / dur;
-			} else {
+			} else if (!manual) {
 				oneShot = null;
 			}
 		}
 
 		const target = {
+			lift: 0,
 			bendX: Math.sin(t * 1.15) * 0.08,
 			bendY: 0,
 			headTilt: Math.sin(t * 0.9) * 0.05,
@@ -1666,34 +1807,69 @@ export const createImageEntity = (container, spec, options = {}) => {
 		let breathFreq = 1.9;
 		let breathAmp = 0.65;
 
-		if (activity === 'thinking') {
-			target.bendX = -0.22 + Math.sin(t * 1.4) * 0.08;
-			target.bendY = -0.06;
-			target.headTilt = -0.18 + Math.sin(t * 1.6) * 0.08;
-			target.tabletLift = 0.85 + Math.sin(t * 2.6) * 0.18;
-		} else if (activity === 'searching') {
-			target.bendX = Math.sin(t * 2.2) * 0.28;
-			target.headTilt = Math.sin(t * 2.2) * 0.22;
-			target.holoTilt = Math.cos(t * 2.4) * 0.55;
-		} else if (activity === 'working') {
-			const tap = Math.pow(Math.max(0, Math.sin(t * 5.2)), 3);
-			target.bendX = 0.14 + Math.sin(t * 2.6) * 0.06;
-			target.headTilt = 0.10 + tap * 0.08;
-			target.holoLift = 0.45 + Math.sin(t * 3.8) * 0.45 + tap * 0.35;
-			target.holoTilt = Math.sin(t * 3.1) * 0.6;
+		if (action === 'think') {
+			const ponder = ease(phase, 0.54, 1.02) - ease(phase, 3.8, 4.45);
+			const lower = beat(phase, 0, 0.38, 0.92);
+			const tap = beat(phase, 1.26, 1.46, 1.68) + beat(phase, 2.01, 2.22, 2.43);
+			const idea = beat(phase, 2.95, 3.23, 3.93);
+			target.bendX = -0.28 * ponder - 0.18 * lower + 0.22 * idea;
+			target.bendY = -0.52 * lower + 0.25 * ponder - 0.2 * tap + 0.25 * idea;
+			target.headTilt = -0.57 * ponder + 0.14 * tap + 0.36 * idea;
+			target.tabletLift = lower + 0.48 * ponder;
+			target.squash = 0.42 * lower - 0.28 * idea;
+		} else if (action === 'search') {
+			const sweep = searchSweep(phase);
+			const dip = beat(phase, 1.24, 2.01, 2.7) + beat(phase, 2.83, 3.5, 4.24);
+			target.bendX = 0.5 * sweep;
+			target.bendY = -0.62 * dip;
+			target.squash = 0.66 * dip;
+			target.headTilt = 0.38 * sweep - 0.18 * dip;
+			target.holoTilt = searchSweep(phase + 0.2) * 0.67;
+		} else if (action === 'tools') {
+			const cycle = (phase * Math.PI * 4) / durations.tools;
+			const reach = Math.sin(cycle);
+			const tap = Math.pow(Math.abs(reach), 8);
+			target.bendX = 0.26 * reach;
+			target.bendY = -0.24 - 0.44 * tap;
+			target.headTilt = 0.18 * reach + 0.12 * tap;
+			target.squash = 0.55 * tap;
+			target.holoLift = 0.3 + 0.35 * reach + tap * 0.32;
+			target.holoTilt = 0.54 * reach;
 			target.tapPulse = tap;
 			target.toolsBoost = 1;
 			breathFreq = 2.6;
-		} else if (activity === 'reading') {
-			target.bendX = 0.08 + Math.sin(t * 3.2) * 0.06;
-			target.bendY = -0.06;
-			target.headTilt = 0.08;
-		} else if (activity === 'done') {
-			const dt = clamp((t - stateEnteredAt) / 0.75, 0, 1);
-			const bounce = Math.sin(dt * Math.PI * 2) * Math.exp(-dt * 3.2);
-			target.bendY = 0.16 + bounce * 0.52;
-			target.squash = -bounce * 0.38;
-			target.holoLift = 0.55 + bounce * 0.4;
+		} else if (action === 'nudge') {
+			const knock =
+				beat(phase, 0.31, 0.53, 0.83) + beat(phase, 0.82, 1.05, 1.33) + beat(phase, 1.47, 1.72, 2.05);
+			const lean = ease(phase, 0, 0.32) - ease(phase, 2, 2.68);
+			target.bendX = 0.23 * lean + 0.27 * knock;
+			target.bendY = 0.25 * lean - 0.55 * knock;
+			target.squash = 0.52 * knock;
+			target.headTilt = -0.27 * lean + 0.41 * knock;
+			target.tapPulse = knock;
+		} else if (action === 'waiting') {
+			const look = glance(phase);
+			const tap = Math.pow(Math.max(0, Math.sin(phase * 4 * Math.PI)), 2);
+			target.bendX = 0.36 * look - 0.15;
+			target.headTilt = 0.53 * look - 0.17;
+			target.bendY = -0.53 * look + tap * 0.15;
+			target.tabletLift = 0.81 * look;
+			target.squash = 0.31 * look;
+		} else if (action === 'reading') {
+			target.bendX = 0.12 * Math.sin(t * 6.28);
+			target.bendY = -0.55;
+			target.headTilt = 0.13;
+		} else if (action === 'done') {
+			const crouch = beat(elapsed, 0, 0.24, 0.38) + beat(elapsed, 0.88, 1.02, 1.27);
+			const progress = clamp((elapsed - 0.29) / 0.66, 0, 1);
+			const jump = 4 * progress * (1 - progress);
+			const nod = beat(elapsed, 1.56, 1.81, 2.05) + 0.7 * beat(elapsed, 2.14, 2.36, 2.57);
+			target.lift = jump;
+			target.bendX = -0.25 * jump + 0.14 * nod;
+			target.headTilt = -0.26 * jump + 0.32 * nod;
+			target.bendY = -0.47 * crouch - 0.42 * nod;
+			target.squash = 0.81 * crouch - 0.19 * jump;
+			target.holoLift = 0.33 + jump * 0.48;
 		} else if (activity === 'error') {
 			target.bendX = Math.sin(t * 18) * 0.08 * Math.exp(-Math.max(0, t - stateEnteredAt) * 2.4);
 			target.bendY = -0.14;
@@ -1711,18 +1887,24 @@ export const createImageEntity = (container, spec, options = {}) => {
 
 		if (oneShotKind === 'confused' || mood === 'confused') {
 			target.bendX = -0.18 + Math.sin(t * 2.2) * 0.08;
-			target.headTilt = -0.44 + Math.sin(t * 3.0) * 0.10;
+			target.headTilt = -0.44 + Math.sin(t * 3.0) * 0.1;
 		} else if (oneShotKind === 'happy' || mood === 'happy' || oneShotKind === 'hop') {
-			const hop = Math.sin(oneShotProg * Math.PI * 2) * Math.exp(-oneShotProg * 2.2);
+			const hop = manual
+				? Math.abs(Math.sin(oneShotProg * Math.PI * 6))
+				: Math.sin(oneShotProg * Math.PI * 2) * Math.exp(-oneShotProg * 2.2);
+			target.lift = Math.max(0, hop) * 0.65;
+			target.bendX += 0.31 * Math.sin(oneShotProg * Math.PI * 6);
 			target.bendY += Math.max(0, hop) * 0.55;
 			target.squash -= hop * 0.35;
 		} else if (oneShotKind === 'surprise' || mood === 'surprised') {
 			const pop = Math.sin(oneShotProg * Math.PI) * Math.exp(-oneShotProg * 2.5);
+			target.lift = 2.4 * pop;
 			target.bendY += pop * 0.4;
 			target.squash -= pop * 0.42;
 		}
 
 		if (reducedMotion) {
+			target.lift = 0;
 			target.bendX = 0;
 			target.bendY = activity === 'sleeping' ? -0.18 : 0;
 			target.headTilt = 0;
@@ -1734,11 +1916,23 @@ export const createImageEntity = (container, spec, options = {}) => {
 		}
 
 		for (const k of Object.keys(cur)) {
-			cur[k] = lerp(cur[k], target[k], reducedMotion ? 0.35 : 0.14);
+			cur[k] = manual ? target[k] : lerp(cur[k], target[k], reducedMotion ? 0.35 : 0.14);
 		}
 
-		if (loadedImg && gl && corsTextureOk && glProgram && uLoc) {
-			drawVisor(t, mood, oneShotKind, oneShotProg);
+		const visorPart = Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === 'visor') : null;
+		const hasVisor =
+			isPartOn(visorPart || { id: 'visor' }) && (faceMode !== 'original' || !!options.visorCanvas);
+		const activeVisor = hasVisor ? rig.visor : null;
+		if (activeVisor) drawVisor(t, mood, oneShotKind);
+		if (gl && glProgram && uLoc) {
+			if (activeVisor) {
+				gl.activeTexture(gl.TEXTURE1);
+				gl.bindTexture(gl.TEXTURE_2D, visorTex);
+				gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, visorCanvas);
+				gl.generateMipmap(gl.TEXTURE_2D);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+			}
 			gl.clearColor(0, 0, 0, 0);
 			gl.clear(gl.COLOR_BUFFER_BIT);
 
@@ -1746,7 +1940,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 			const place = computePlacement();
 			const ndcScale = place.ndcScale;
 			const centerX = place.centerX;
-			const centerY = place.centerY;
+			const centerY = place.centerY + (2 * liftPixels(place)) / stageH;
 
 			const unionBoxes = (items) => {
 				const valid = items.filter((p) => p?.bbox);
@@ -1776,10 +1970,11 @@ export const createImageEntity = (container, spec, options = {}) => {
 			const rightLimbBox = unionBoxes([armRightPart, handRightPart]);
 			const legsBox = unionBoxes(legParts);
 			const holoArt = findArtifacts('floating_prop')[0];
-			const activeHolo = holoArt ? holoArt.bbox : rig.holo && isPartOn({ id: 'floating-prop' }) ? rig.holo : null;
-			const visorPart = Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === 'visor') : null;
-			const isVisorOn = visorPart ? isPartOn(visorPart) : isPartOn({ id: 'visor' });
-			const activeVisor = rig.visor && isVisorOn && faceMode !== 'original' ? rig.visor : null;
+			const activeHolo = holoArt
+				? holoArt.bbox
+				: rig.holo && isPartOn({ id: 'floating-prop' })
+					? rig.holo
+					: null;
 			const torsoPart = Array.isArray(rig.parts) ? rig.parts.find((p) => p.role === 'torso') : null;
 			const isTorsoEnabled = torsoPart ? isPartOn(torsoPart) : true;
 
@@ -1806,7 +2001,10 @@ export const createImageEntity = (container, spec, options = {}) => {
 			gl.uniform1f(uLoc.hasHead, headPart ? 1.0 : 0.0);
 			if (headPart) {
 				gl.uniform4f(uLoc.headRect, headPart.bbox.x, headPart.bbox.y, headPart.bbox.w, headPart.bbox.h);
-				const hp = headPart.pivot || { x: headPart.bbox.x + headPart.bbox.w * 0.5, y: headPart.bbox.y + headPart.bbox.h * 0.88 };
+				const hp = headPart.pivot || {
+					x: headPart.bbox.x + headPart.bbox.w * 0.5,
+					y: headPart.bbox.y + headPart.bbox.h * 0.88,
+				};
 				gl.uniform2f(uLoc.headPivot, hp.x, hp.y);
 			} else {
 				gl.uniform4f(uLoc.headRect, 2.0, 2.0, 0.01, 0.01);
@@ -1822,7 +2020,11 @@ export const createImageEntity = (container, spec, options = {}) => {
 			gl.uniform1f(uLoc.hasLeftArm, leftLimbBox ? 1.0 : 0.0);
 			if (leftLimbBox) {
 				gl.uniform4f(uLoc.leftArmRect, leftLimbBox.x, leftLimbBox.y, leftLimbBox.w, leftLimbBox.h);
-				const lp = armLeftPart?.pivot || handLeftPart?.pivot || { x: leftLimbBox.x + leftLimbBox.w * 0.8, y: leftLimbBox.y + leftLimbBox.h * 0.2 };
+				const lp = armLeftPart?.pivot ||
+					handLeftPart?.pivot || {
+						x: leftLimbBox.x + leftLimbBox.w * 0.8,
+						y: leftLimbBox.y + leftLimbBox.h * 0.2,
+					};
 				gl.uniform2f(uLoc.leftArmPivot, lp.x, lp.y);
 				const lRot = reducedMotion
 					? 0
@@ -1835,7 +2037,15 @@ export const createImageEntity = (container, spec, options = {}) => {
 								: isSleep
 									? 0.08
 									: Math.sin(t * 1.45) * 0.04;
-				const lDy = reducedMotion ? 0 : isThink ? 0.014 : isDone ? 0.018 : isWork ? Math.sin(t * 7.2) * 0.012 : 0;
+				const lDy = reducedMotion
+					? 0
+					: isThink
+						? 0.014
+						: isDone
+							? 0.018
+							: isWork
+								? Math.sin(t * 7.2) * 0.012
+								: 0;
 				gl.uniform3f(uLoc.leftArmMotion, lRot, 0, lDy);
 			} else {
 				gl.uniform4f(uLoc.leftArmRect, 2.0, 2.0, 0.01, 0.01);
@@ -1846,21 +2056,25 @@ export const createImageEntity = (container, spec, options = {}) => {
 			gl.uniform1f(uLoc.hasRightArm, rightLimbBox ? 1.0 : 0.0);
 			if (rightLimbBox) {
 				gl.uniform4f(uLoc.rightArmRect, rightLimbBox.x, rightLimbBox.y, rightLimbBox.w, rightLimbBox.h);
-				const rp = armRightPart?.pivot || handRightPart?.pivot || { x: rightLimbBox.x + rightLimbBox.w * 0.2, y: rightLimbBox.y + rightLimbBox.h * 0.2 };
+				const rp = armRightPart?.pivot ||
+					handRightPart?.pivot || {
+						x: rightLimbBox.x + rightLimbBox.w * 0.2,
+						y: rightLimbBox.y + rightLimbBox.h * 0.2,
+					};
 				gl.uniform2f(uLoc.rightArmPivot, rp.x, rp.y);
 				const rRot = reducedMotion
 					? 0
 					: isNudge
-						? -0.22 + Math.sin(t * 10.0) * 0.08
+						? -0.08 - cur.tapPulse * 0.06
 						: isWork
-							? -Math.sin(t * 5.8 + 1.1) * 0.12
+							? -0.06 + cur.tapPulse * 0.12
 							: isDone
-								? 0.20 + Math.sin(t * 6.2) * 0.06
+								? 0.2 + Math.sin(t * 6.2) * 0.06
 								: isSleep
 									? -0.07
 									: Math.cos(t * 1.35) * 0.04;
-				const rDx = reducedMotion ? 0 : isNudge ? 0.028 : 0;
-				const rDy = reducedMotion ? 0 : isWork ? Math.cos(t * 7.8) * 0.012 : isDone ? 0.02 : 0;
+				const rDx = !reducedMotion && isNudge ? cur.tapPulse * 0.021 : 0;
+				const rDy = reducedMotion ? 0 : isWork ? 0.01 - cur.tapPulse * 0.022 : isDone ? cur.lift * 0.016 : 0;
 				gl.uniform3f(uLoc.rightArmMotion, rRot, rDx, rDy);
 			} else {
 				gl.uniform4f(uLoc.rightArmRect, 2.0, 2.0, 0.01, 0.01);
@@ -1872,7 +2086,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 			if (legsBox) {
 				gl.uniform4f(uLoc.legsRect, legsBox.x, legsBox.y, legsBox.w, legsBox.h);
 				const legSway = reducedMotion ? 0 : Math.sin(t * 1.15) * 0.008 + cur.bendX * 0.012;
-				const legLift = reducedMotion ? 0 : isDone ? Math.max(0, cur.bendY) * 0.024 : 0;
+				const legLift = reducedMotion ? 0 : isDone ? cur.lift * 0.012 : 0;
 				gl.uniform2f(uLoc.legsMotion, legSway, legLift);
 			} else {
 				gl.uniform4f(uLoc.legsRect, 2.0, 2.0, 0.01, 0.01);
@@ -1890,7 +2104,13 @@ export const createImageEntity = (container, spec, options = {}) => {
 
 			gl.uniform1f(uLoc.hasHands, typingPart ? 1.0 : 0.0);
 			if (typingPart) {
-				gl.uniform4f(uLoc.handsRect, typingPart.bbox.x, typingPart.bbox.y, typingPart.bbox.w, typingPart.bbox.h);
+				gl.uniform4f(
+					uLoc.handsRect,
+					typingPart.bbox.x,
+					typingPart.bbox.y,
+					typingPart.bbox.w,
+					typingPart.bbox.h,
+				);
 			} else {
 				gl.uniform4f(uLoc.handsRect, 2.0, 2.0, 0.01, 0.01);
 			}
@@ -1922,7 +2142,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 			gl.uniform1f(uLoc.errorGlow, cur.errorGlow);
 			gl.uniform1f(uLoc.speakPulse, cur.speakPulse);
 			gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
-		} else if (loadedImg && fallbackCtx) {
+		} else if (fallbackCtx) {
 			const cw = glCanvas.width;
 			const ch = glCanvas.height;
 			const sx = cw / Math.max(1, stageW);
@@ -1937,11 +2157,24 @@ export const createImageEntity = (container, spec, options = {}) => {
 			fallbackCtx.save();
 			fallbackCtx.imageSmoothingEnabled = true;
 			fallbackCtx.imageSmoothingQuality = 'high';
-			fallbackCtx.translate(pivotX + cur.bendX * 6, pivotY - cur.bendY * 6);
-			fallbackCtx.rotate(cur.bendX * 0.14 + cur.headTilt * 0.18);
+			fallbackCtx.translate(
+				pivotX + cur.bendX * drawH * 0.045,
+				pivotY - cur.bendY * drawH * 0.045 - liftPixels(place),
+			);
+			fallbackCtx.rotate(cur.bendX * 0.14 + cur.headTilt * 0.065);
 			fallbackCtx.scale(1 + cur.squash * 0.05, 1 - cur.squash * 0.05);
 			const drawSrc = pickMip(mipChain, Math.max(drawW * sx, drawH * sy)) || loadedImg;
 			fallbackCtx.drawImage(drawSrc, -drawW * 0.5, -drawH * 0.86, drawW, drawH);
+			if (activeVisor) {
+				const x = (activeVisor.cx - 0.5) * drawW;
+				const y = (activeVisor.cy - 0.86) * drawH;
+				const rx = activeVisor.rx * drawW;
+				const ry = activeVisor.ry * drawH;
+				fallbackCtx.beginPath();
+				fallbackCtx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+				fallbackCtx.clip();
+				fallbackCtx.drawImage(visorCanvas, x - rx, y - ry, rx * 2, ry * 2);
+			}
 			fallbackCtx.restore();
 		}
 
@@ -1959,7 +2192,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 	};
 
 	const ensureRunning = () => {
-		if (destroyed) return;
+		if (destroyed || manual) return;
 		if (reducedMotion) {
 			if (rafId) {
 				cancelAnimationFrame(rafId);
@@ -1971,8 +2204,25 @@ export const createImageEntity = (container, spec, options = {}) => {
 		if (!rafId) rafId = requestAnimationFrame(loop);
 	};
 	ensureRunning();
+	loadSource().then(
+		() => {
+			if (!destroyed) options.onLoad?.();
+		},
+		(error) => {
+			if (!destroyed) options.onError?.(error);
+		},
+	);
 
 	return {
+		renderTo: (ctx, t = 0) => {
+			if (!manual || destroyed || !loadedImg || !Number.isFinite(t)) return false;
+			renderFrame(Math.max(0, t));
+			const { width, height } = ctx.canvas;
+			ctx.clearRect(0, 0, width, height);
+			ctx.drawImage(glCanvas, 0, 0, width, height);
+			ctx.drawImage(fxCanvas, 0, 0, width, height);
+			return true;
+		},
 		set: (patch = {}) => {
 			if (patch.clearOneShots) oneShot = null;
 			if (patch.enabledParts && typeof patch.enabledParts === 'object') {
@@ -1987,23 +2237,20 @@ export const createImageEntity = (container, spec, options = {}) => {
 			}
 			if (patch.activity && patch.activity !== activity) {
 				activity = patch.activity;
-				stateEnteredAt = performance.now() * 0.001;
-				faceCoreEntity?.set?.({ activity });
+				stateEnteredAt = startTime();
 			}
 			if (patch.mood !== undefined) {
 				mood = patch.mood;
-				faceCoreEntity?.set?.({ mood });
 			}
 			if (patch.gaze !== undefined) {
 				explicitGaze = Array.isArray(patch.gaze) && patch.gaze.length === 2 ? patch.gaze : null;
 			}
-			if (reducedMotion) renderFrame(performance.now() * 0.001);
+			if (reducedMotion && !manual) renderFrame(startTime());
 		},
 		play: (name) => {
 			oneShot = name;
-			oneShotStart = performance.now() * 0.001;
-			faceCoreEntity?.play?.(name);
-			if (reducedMotion) renderFrame(performance.now() * 0.001);
+			oneShotStart = startTime();
+			if (reducedMotion && !manual) renderFrame(startTime());
 		},
 		pulse: (kind) => {
 			pulseEnergy = Math.min(1, pulseEnergy + (kind === 'sentence' ? 0.85 : 0.45));
@@ -2023,7 +2270,7 @@ export const createImageEntity = (container, spec, options = {}) => {
 			) {
 				stagePad = next;
 				syncLayout();
-				if (reducedMotion) renderFrame(performance.now() * 0.001);
+				if (reducedMotion && !manual) renderFrame(startTime());
 			}
 		},
 		setReducedMotion: (next) => {
@@ -2033,8 +2280,11 @@ export const createImageEntity = (container, spec, options = {}) => {
 		destroy: () => {
 			destroyed = true;
 			if (rafId) cancelAnimationFrame(rafId);
-			if (typeof window !== 'undefined') window.removeEventListener('pointermove', onPointerMove);
+			if (!manual && typeof window !== 'undefined') window.removeEventListener('pointermove', onPointerMove);
 			destroyFaceCore();
+			disposeGL();
+			loadedImg = null;
+			mipChain = null;
 			stage.remove();
 		},
 	};

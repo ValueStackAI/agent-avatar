@@ -19,3 +19,5 @@ export { analyzeAvatarImage, createImageEntity } from './image-player.js';
 export { buildLocalFallbackPlan, onboardAvatarImage } from './onboard.js';
 export { createPuppetEntity } from './puppet-player.js';
 export { SKIN_MODES, skinMeta } from './skins.js';
+export { createStudioPlayer, studioDuration, studioPose } from './studio-player.js';
+export { fitMotion } from './fit-motion.js';
