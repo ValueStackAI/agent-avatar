@@ -74,12 +74,18 @@ const defaultPivotForRole = (role, bbox) => {
 	const cx = bbox.x + bbox.w * 0.5;
 	const cy = bbox.y + bbox.h * 0.5;
 	if (role === 'head') return { x: Number(cx.toFixed(4)), y: Number((bbox.y + bbox.h * 0.9).toFixed(4)) };
-	if (role === 'arm_left') return { x: Number((bbox.x + bbox.w * 0.8).toFixed(4)), y: Number((bbox.y + bbox.h * 0.2).toFixed(4)) };
-	if (role === 'arm_right') return { x: Number((bbox.x + bbox.w * 0.2).toFixed(4)), y: Number((bbox.y + bbox.h * 0.2).toFixed(4)) };
-	if (role === 'hand_left') return { x: Number((bbox.x + bbox.w * 0.75).toFixed(4)), y: Number((bbox.y + bbox.h * 0.25).toFixed(4)) };
-	if (role === 'hand_right') return { x: Number((bbox.x + bbox.w * 0.25).toFixed(4)), y: Number((bbox.y + bbox.h * 0.25).toFixed(4)) };
-	if (role === 'leg_left' || role === 'leg_right') return { x: Number(cx.toFixed(4)), y: Number((bbox.y + bbox.h * 0.1).toFixed(4)) };
-	if (role === 'foot_left' || role === 'foot_right') return { x: Number(cx.toFixed(4)), y: Number((bbox.y + bbox.h * 0.25).toFixed(4)) };
+	if (role === 'arm_left')
+		return { x: Number((bbox.x + bbox.w * 0.8).toFixed(4)), y: Number((bbox.y + bbox.h * 0.2).toFixed(4)) };
+	if (role === 'arm_right')
+		return { x: Number((bbox.x + bbox.w * 0.2).toFixed(4)), y: Number((bbox.y + bbox.h * 0.2).toFixed(4)) };
+	if (role === 'hand_left')
+		return { x: Number((bbox.x + bbox.w * 0.75).toFixed(4)), y: Number((bbox.y + bbox.h * 0.25).toFixed(4)) };
+	if (role === 'hand_right')
+		return { x: Number((bbox.x + bbox.w * 0.25).toFixed(4)), y: Number((bbox.y + bbox.h * 0.25).toFixed(4)) };
+	if (role === 'leg_left' || role === 'leg_right')
+		return { x: Number(cx.toFixed(4)), y: Number((bbox.y + bbox.h * 0.1).toFixed(4)) };
+	if (role === 'foot_left' || role === 'foot_right')
+		return { x: Number(cx.toFixed(4)), y: Number((bbox.y + bbox.h * 0.25).toFixed(4)) };
 	return { x: Number(cx.toFixed(4)), y: Number(cy.toFixed(4)) };
 };
 
@@ -162,7 +168,16 @@ const toDownscaledDataUrl = async (source, maxDim = 896) => {
 };
 
 const measureSilhouette = async (source) => {
-	const fallback = { minX: 0.16, maxX: 0.84, minY: 0.06, maxY: 0.94, rowLeft: null, rowRight: null, h: 0, w: 0 };
+	const fallback = {
+		minX: 0.16,
+		maxX: 0.84,
+		minY: 0.06,
+		maxY: 0.94,
+		rowLeft: null,
+		rowRight: null,
+		h: 0,
+		w: 0,
+	};
 	try {
 		const img = await loadImageElement(source);
 		const natW = img.naturalWidth || img.width || 1;
@@ -207,6 +222,7 @@ const measureSilhouette = async (source) => {
 			maxX: (maxX + 1) / w,
 			minY: minY / h,
 			maxY: (maxY + 1) / h,
+			pixels: d,
 			rowLeft,
 			rowRight,
 			h,
@@ -240,6 +256,27 @@ const sliceSpan = (sil, y0Frac, y1Frac) => {
 	return { x0: lx, x1: rx, y0: absY0, y1: absY1 };
 };
 
+const headSpan = (sil, span, anchor) => {
+	if (!sil.pixels) return span;
+	const { w, h, pixels } = sil;
+	const center = Math.floor(anchor * w);
+	const rows = [];
+	for (let y = Math.floor(h * span.y0); y < Math.min(h, Math.ceil(h * span.y1)); y++) {
+		const opaque = (x) => x >= 0 && x < w && pixels[(y * w + x) * 4 + 3] > 140;
+		if (!opaque(center)) continue;
+		let l = center,
+			r = center;
+		while (opaque(l - 1)) l--;
+		while (opaque(r + 1)) r++;
+		rows.push({ x0: l / w, x1: (r + 1) / w });
+	}
+	if (rows.length < 4) return span;
+	const edge = Math.floor(rows.length * 0.12);
+	const x0 = rows.sort((a, b) => a.x0 - b.x0)[edge].x0;
+	const x1 = rows.sort((a, b) => b.x1 - a.x1)[edge].x1;
+	return x1 - x0 > 0.12 ? { ...span, x0, x1 } : span;
+};
+
 const mkPart = (id, label, role, x, y, w, h, animation) => {
 	const bbox = sanitizeBox({ x, y, w, h });
 	return {
@@ -260,9 +297,22 @@ export const buildLocalFallbackPlan = async (source) => {
 	const isFullBody = bh > 0.62 && aspect < 1.12;
 	const isSeatedWide = aspect >= 1.05;
 
-	const headS = sliceSpan(sil, 0.0, isFullBody ? 0.30 : 0.40);
+	const headS = headSpan(
+		sil,
+		sliceSpan(sil, 0, isFullBody ? 0.3 : 0.4),
+		basic.visor?.cx ?? (sil.maxX + sil.minX) / 2,
+	);
+	if (basic.visor) {
+		const { cx, cy, ry } = basic.visor;
+		const radius = Math.min(cx - headS.x0, headS.x1 - cx);
+		if (radius > 0.06) {
+			headS.x0 = cx - radius;
+			headS.x1 = cx + radius;
+			headS.y1 = Math.min(sil.maxY, Math.max(headS.y1, cy + ry * 1.55));
+		}
+	}
 	const torsoS = sliceSpan(sil, isFullBody ? 0.28 : 0.38, isFullBody ? 0.66 : 0.88);
-	const armS = sliceSpan(sil, isFullBody ? 0.30 : 0.42, isFullBody ? 0.64 : 0.82);
+	const armS = sliceSpan(sil, isFullBody ? 0.3 : 0.42, isFullBody ? 0.64 : 0.82);
 
 	const hW = Math.max(0.14, headS.x1 - headS.x0);
 	const hCx = (headS.x0 + headS.x1) * 0.5;
@@ -274,9 +324,9 @@ export const buildLocalFallbackPlan = async (source) => {
 			'head',
 			'Head',
 			'head',
-			hCx - hW * 0.44,
+			hCx - hW * 0.5,
 			headS.y0,
-			hW * 0.88,
+			hW,
 			headS.y1 - headS.y0,
 			'Gaze tilt, subtle nod & sleep droop',
 		),
@@ -301,9 +351,9 @@ export const buildLocalFallbackPlan = async (source) => {
 				'face',
 				'Face',
 				'face',
-				hCx - hW * 0.30,
+				hCx - hW * 0.3,
 				headS.y0 + (headS.y1 - headS.y0) * 0.26,
-				hW * 0.60,
+				hW * 0.6,
 				(headS.y1 - headS.y0) * 0.54,
 				'Preserved expression with subtle gaze turn',
 			),
@@ -315,9 +365,9 @@ export const buildLocalFallbackPlan = async (source) => {
 			'torso',
 			'Torso / Body',
 			'torso',
-			tCx - tW * 0.30,
+			tCx - tW * 0.3,
 			torsoS.y0,
-			tW * 0.60,
+			tW * 0.6,
 			torsoS.y1 - torsoS.y0,
 			'Breathing chest expansion & lean',
 		),
@@ -325,8 +375,8 @@ export const buildLocalFallbackPlan = async (source) => {
 
 	const armSpanW = Math.max(0.12, armS.x1 - armS.x0);
 	const armH = Math.max(0.12, armS.y1 - armS.y0);
-	const lArmW = Math.max(0.10, armSpanW * 0.28);
-	const rArmW = Math.max(0.10, armSpanW * 0.28);
+	const lArmW = Math.max(0.1, armSpanW * 0.28);
+	const rArmW = Math.max(0.1, armSpanW * 0.28);
 
 	parts.push(
 		mkPart(
@@ -439,7 +489,7 @@ export const buildLocalFallbackPlan = async (source) => {
 	return {
 		source: 'local-heuristic',
 		archetype,
-		summary: 'Estimated anatomy from silhouette (add a BYO Gemini key for pixel-accurate parts, hands, feet & surrounding artifacts).',
+		summary: 'Parts estimated from the image outline. Check each region before use.',
 		accent: basic.accent || '#22d3ee',
 		groundY: basic.groundY ?? Number(sil.maxY.toFixed(3)),
 		hasVisorScreen: !!basic.visor,
@@ -517,7 +567,10 @@ export const onboardAvatarImage = async (source, options = {}) => {
 
 	const json = await res.json();
 	const rawText = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-	const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+	const cleaned = rawText
+		.replace(/^```json\s*/i, '')
+		.replace(/```\s*$/i, '')
+		.trim();
 	const parsed = JSON.parse(cleaned);
 
 	emit('rig', 'Mapping anatomical joints, limbs, face & scene artifacts...');

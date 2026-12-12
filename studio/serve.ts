@@ -75,9 +75,10 @@ const server = Bun.serve({
 		if (url.pathname === '/api/demo-agui') {
 			return streamDemoAgUi(url.searchParams.get('scenario') || 'turn');
 		}
-		const rel = url.pathname === '/' ? '/studio/index.html' : url.pathname;
+		if (url.pathname === '/' || url.pathname === '/studio') return Response.redirect(new URL('/studio/', url));
+		const rel = url.pathname === '/studio/' ? '/studio/index.html' : url.pathname;
 		const full = path.resolve(ROOT, `.${rel}`);
-		if (!full.startsWith(ROOT)) return new Response('Forbidden', { status: 403 });
+		if (!full.startsWith(ROOT + path.sep)) return new Response('Forbidden', { status: 403 });
 		const file = Bun.file(full);
 		if (!(await file.exists())) return new Response('Not found', { status: 404 });
 		const ext = path.extname(full);

@@ -1,0 +1,240 @@
+.avatar-map {
+	container-type: inline-size;
+	color: var(--ink);
+	font-size: 14px;
+	line-height: 1.45;
+}
+
+.avatar-map [hidden] {
+	display: none;
+}
+
+.avatar-map .map-title,
+.avatar-map .map-row,
+.avatar-map .map-toggle {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.avatar-map .map-title {
+	justify-content: space-between;
+	flex-wrap: wrap;
+	margin-bottom: 16px;
+}
+
+.avatar-map h3 {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 650;
+	letter-spacing: -0.03em;
+}
+
+.avatar-map .map-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	align-items: stretch;
+	gap: clamp(18px, 4cqw, 42px);
+}
+
+.avatar-map .map-stage {
+	display: grid;
+	place-items: center;
+	position: relative;
+	min-height: 340px;
+	container-type: size;
+	background-color: var(--wash);
+	background-image: radial-gradient(var(--line) 1px, transparent 1px);
+	background-size: 14px 14px;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+}
+
+.avatar-map .map-canvas {
+	position: relative;
+	user-select: none;
+	width: min(100cqw - 44px, (100cqh - 44px) * var(--source-ratio, 1));
+}
+
+.avatar-map img {
+	display: block;
+	width: 100%;
+	height: auto;
+	pointer-events: none;
+}
+
+.avatar-map [data-drag] {
+	position: absolute;
+	touch-action: none;
+	box-shadow:
+		0 0 0 1px #10152699,
+		0 1px 4px #10152640;
+}
+
+.avatar-map .map-box {
+	cursor: move;
+	border: 2px solid var(--accent);
+	background: color-mix(in srgb, var(--accent) 12%, transparent);
+	border-radius: 3px;
+	box-sizing: border-box;
+}
+
+.avatar-map [data-drag='resize'],
+.avatar-map .map-joint {
+	background: var(--accent);
+	border: 2px solid white;
+	width: 15px;
+	height: 15px;
+	border-radius: 3px;
+}
+
+.avatar-map [data-drag='resize'] {
+	cursor: nwse-resize;
+	right: 0;
+	bottom: 0;
+	transform: translate(50%, 50%);
+}
+
+.avatar-map .map-joint {
+	cursor: crosshair;
+	border-radius: 50%;
+	transform: translate(-50%, -50%);
+}
+
+.avatar-map .map-options {
+	display: grid;
+	align-content: center;
+	gap: 16px;
+	min-width: 0;
+}
+
+.avatar-map p,
+.avatar-map [data-source],
+.avatar-map .map-numbers label {
+	margin: 0;
+	font-size: 13px;
+	color: var(--muted);
+}
+
+.avatar-map :is(input:not([type='checkbox']), button, select, textarea) {
+	min-height: 38px;
+	padding: 8px 11px;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	color: var(--ink);
+	font: inherit;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+.avatar-map button,
+.avatar-map select,
+.avatar-map summary,
+.avatar-map .map-toggle {
+	cursor: pointer;
+	font-weight: 550;
+}
+
+.avatar-map button:hover:enabled,
+.avatar-map select:hover {
+	background: var(--wash);
+	border-color: var(--accent);
+}
+
+.avatar-map :disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.avatar-map :focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.avatar-map select,
+.avatar-map input[type='password'] {
+	flex: 1;
+	width: 0;
+}
+
+.avatar-map .map-toggle {
+	gap: 8px;
+}
+
+.avatar-map input[type='checkbox'] {
+	width: 17px;
+	height: 17px;
+	margin: 0;
+	accent-color: var(--accent);
+}
+
+.avatar-map .map-numbers {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.avatar-map .map-numbers input {
+	display: block;
+	width: 100%;
+	margin-top: 4px;
+	padding-inline: 8px;
+	font-variant-numeric: tabular-nums;
+	appearance: textfield;
+}
+
+.avatar-map .map-numbers input::-webkit-inner-spin-button {
+	appearance: none;
+}
+
+.avatar-map .map-add,
+.avatar-map details {
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+}
+
+.avatar-map details {
+	margin-top: 20px;
+}
+
+.avatar-map details p {
+	margin: 16px 0 10px;
+}
+
+.avatar-map textarea {
+	display: block;
+	width: 100%;
+	resize: vertical;
+	margin-bottom: 10px;
+	font-family: monospace;
+}
+
+.avatar-map [role='status']:empty {
+	display: none;
+}
+
+@container (max-width: 720px) {
+	.avatar-map .map-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.avatar-map .map-stage {
+		min-height: clamp(250px, 86cqw, 390px);
+	}
+}
+
+@container (max-width: 380px) {
+	.avatar-map .map-numbers {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.avatar-map .map-row {
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.avatar-map .map-row :is(select, input[type='password']) {
+		flex-basis: 130px;
+	}
+}

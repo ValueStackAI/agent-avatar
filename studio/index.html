@@ -1,583 +1,206 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Avatar Studio</title>
-<style>
-:root {
-	--bg: #f6f8fb;
-	--surface: #ffffff;
-	--surface-2: #f1f5f9;
-	--border: rgba(15, 23, 42, 0.09);
-	--border-strong: rgba(15, 23, 42, 0.16);
-	--text: #0f172a;
-	--muted: #64748b;
-	--accent: #0891b2;
-	--accent-soft: rgba(8, 145, 178, 0.11);
-	--stage-bg: radial-gradient(520px 320px at 36% 45%, rgba(34, 211, 238, 0.10), transparent 72%), #ffffff;
-	--slot-bg: #f8fafc;
-	--slot-ring: rgba(15, 23, 42, 0.11);
-	--shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-	--shadow-md: 0 8px 24px -14px rgba(15, 23, 42, 0.16);
-}
-body.dark-theme {
-	--bg: #0b0e14;
-	--surface: #121620;
-	--surface-2: #191f2d;
-	--border: rgba(255, 255, 255, 0.09);
-	--border-strong: rgba(255, 255, 255, 0.18);
-	--text: #eef2f8;
-	--muted: #94a3b8;
-	--accent: #22d3ee;
-	--accent-soft: rgba(34, 211, 238, 0.14);
-	--stage-bg: radial-gradient(520px 320px at 36% 45%, rgba(34, 211, 238, 0.12), transparent 72%), #121620;
-	--slot-bg: rgba(255, 255, 255, 0.04);
-	--slot-ring: rgba(255, 255, 255, 0.14);
-	--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-	--shadow-md: 0 12px 30px -14px rgba(0, 0, 0, 0.55);
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
-
-.topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 24px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
-.top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.brand { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; white-space: nowrap; }
-.divider-v { width: 1px; height: 20px; background: var(--border-strong); flex-shrink: 0; }
-
-.avatar-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 2px 0; }
-.av-pill { position: relative; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 11px 4px 5px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color 140ms, background 140ms; white-space: nowrap; }
-.av-pill:hover { border-color: var(--border-strong); }
-.av-pill.active { border-color: var(--accent); background: var(--accent-soft); }
-.av-pill img { width: 22px; height: 22px; border-radius: 999px; object-fit: contain; background: var(--surface-2); }
-.av-pill-del { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 999px; font-size: 11px; color: var(--muted); margin-left: 2px; }
-.av-pill-del:hover { background: #ef4444; color: #fff; }
-
-.tabs { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 3px; }
-.tab-btn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 14px; border-radius: 7px; cursor: pointer; white-space: nowrap; transition: background 140ms, color 140ms; }
-.tab-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-
-.top-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 8px; cursor: pointer; transition: border-color 140ms, background 140ms; white-space: nowrap; }
-.btn:hover { border-color: var(--border-strong); }
-.btn.active { background: var(--text); color: var(--surface); border-color: var(--text); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
-body.dark-theme .btn.primary { color: #041016; }
-.btn.sm { padding: 4px 9px; font-size: 11.5px; }
-.key-dot { width: 7px; height: 7px; border-radius: 999px; background: #f59e0b; }
-.key-dot.ok { background: #10b981; }
-
-.popover-bar { display: none; max-width: 1360px; margin: 12px auto 0; padding: 0 24px; }
-.popover-bar.open { display: block; }
-.popover-card { background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 10px; }
-.popover-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.input { flex: 1; min-width: 200px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); border-radius: 8px; padding: 7px 11px; font: inherit; font-size: 12.5px; }
-.input:focus { outline: none; border-color: var(--accent); }
-.input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.hint { font-size: 11.5px; color: var(--muted); }
-
-.page { max-width: 1360px; margin: 0 auto; padding: 20px 24px 36px; display: flex; flex-direction: column; gap: 18px; }
-.page.hidden { display: none; }
-
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 12px; }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.eyebrow { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
-.card-title { font-size: 14px; font-weight: 650; color: var(--text); }
-.card-sub { font-size: 12px; color: var(--muted); }
-.pill { font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
-
-.rig-layout { display: grid; grid-template-columns: minmax(420px, 46%) minmax(0, 1fr); gap: 20px; align-items: start; }
-.rig-left { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 16px; }
-.rig-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-
-.stage-card { background: var(--stage-bg); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 14px; }
-.hero-row { display: flex; align-items: center; gap: 20px; min-height: 230px; }
-.hero-avatar-wrap { flex: 0 0 auto; position: relative; display: flex; align-items: center; justify-content: center; }
-.speech-bubble { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow-md); font-size: 13px; line-height: 1.5; }
-.speech-meta { font-size: 11px; color: var(--muted); margin-top: 8px; }
-.beh-strip { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; border-top: 1px solid var(--border); }
-
-.source-box { position: relative; display: flex; align-items: center; justify-content: center; background: var(--surface-2); border-radius: 12px; padding: 12px; min-height: 240px; overflow: hidden; }
-.source-img-wrap { position: relative; display: inline-flex; max-width: 100%; max-height: 260px; }
-.source-img-wrap img { display: block; max-width: 100%; max-height: 250px; object-fit: contain; border-radius: 8px; }
-.callout-layer { position: absolute; inset: 0; pointer-events: none; transition: opacity 150ms; }
-.callout-layer.hidden-boxes { opacity: 0; }
-.callout-box { position: absolute; border: 1.5px dashed rgba(8, 145, 178, 0.72); background: rgba(34, 211, 238, 0.08); border-radius: 5px; transition: all 140ms ease; }
-.callout-box.grp-torso { border-color: rgba(124, 58, 237, 0.72); background: rgba(139, 92, 246, 0.08); }
-.callout-box.grp-limb { border-color: rgba(5, 150, 105, 0.75); background: rgba(16, 185, 129, 0.08); }
-.callout-box.grp-lower { border-color: rgba(37, 99, 235, 0.75); background: rgba(59, 130, 246, 0.08); }
-.callout-box.artifact { border-color: rgba(217, 119, 6, 0.80); background: rgba(251, 191, 36, 0.10); }
-.callout-box.dimmed { opacity: 0.18; }
-.callout-box.highlight { opacity: 1; border-style: solid; border-width: 2px; background: rgba(34, 211, 238, 0.24); box-shadow: 0 0 0 2px rgba(8, 145, 178, 0.25); z-index: 4; }
-.callout-box.grp-torso.highlight { background: rgba(139, 92, 246, 0.24); box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.25); }
-.callout-box.grp-limb.highlight { background: rgba(16, 185, 129, 0.24); box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.25); }
-.callout-box.grp-lower.highlight { background: rgba(59, 130, 246, 0.24); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25); }
-.callout-box.artifact.highlight { background: rgba(251, 191, 36, 0.24); box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.25); }
-.callout-tag { position: absolute; top: -18px; left: 0; font-size: 10px; font-weight: 700; background: #0f172a; color: #fff; padding: 1px 6px; border-radius: 4px; white-space: nowrap; opacity: 0; transition: opacity 120ms; }
-.callout-box.highlight .callout-tag { opacity: 1; }
-.pivot-dot { position: absolute; width: 7px; height: 7px; border-radius: 999px; background: #ffffff; border: 2px solid #0891b2; transform: translate(-50%, -50%); opacity: 0.72; transition: transform 140ms, opacity 140ms; z-index: 5; }
-.pivot-dot.highlight { transform: translate(-50%, -50%) scale(1.5); opacity: 1; background: #22d3ee; border-color: #ffffff; box-shadow: 0 0 8px rgba(34, 211, 238, 0.85); }
-
-.scan-overlay { display: none; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, transparent 20%, rgba(34, 211, 238, 0.18) 50%, transparent 80%); background-size: 220% 100%; animation: shimmerSlide 1.35s ease-in-out infinite; }
-.scan-overlay.active { display: block; }
-.scan-beam { position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, #22d3ee, #ffffff, #22d3ee, transparent); box-shadow: 0 0 14px 3px rgba(34, 211, 238, 0.65); animation: scanSweep 1.6s ease-in-out infinite; }
-@keyframes scanSweep { 0% { top: 6%; opacity: 0.2; } 50% { top: 92%; opacity: 1; } 100% { top: 6%; opacity: 0.2; } }
-@keyframes shimmerSlide { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-.shimmer-card { height: 62px; border-radius: 10px; background: linear-gradient(100deg, rgba(148, 163, 184, 0.10) 25%, rgba(34, 211, 238, 0.18) 50%, rgba(148, 163, 184, 0.10) 75%); background-size: 240% 100%; animation: shimmerSlide 1.25s linear infinite; }
-
-.onboard-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 12px; padding: 11px 14px; }
-.onboard-banner.visible { display: flex; }
-.onboard-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.scan-spinner { width: 16px; height: 16px; border-radius: 999px; border: 2px solid rgba(8, 145, 178, 0.25); border-top-color: var(--accent); animation: spin 750ms linear infinite; flex-shrink: 0; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.parts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.part-tile { display: flex; align-items: center; gap: 11px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 9px 11px; cursor: pointer; transition: border-color 140ms, opacity 140ms; }
-.part-tile:hover { border-color: var(--accent); }
-.part-tile.off { opacity: 0.45; }
-.part-thumb { width: 44px; height: 44px; border-radius: 8px; background: var(--surface); object-fit: cover; flex-shrink: 0; border: 1px solid var(--border); }
-.part-thumb.contain { object-fit: contain; padding: 3px; }
-.part-meta { min-width: 0; flex: 1; }
-.part-name { font-size: 12.5px; font-weight: 650; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.part-desc { font-size: 11px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
-.role-tag { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 4px; background: rgba(8, 145, 178, 0.13); color: #0891b2; }
-.role-tag.grp-torso { background: rgba(124, 58, 237, 0.13); color: #7c3aed; }
-.role-tag.grp-limb { background: rgba(5, 150, 105, 0.13); color: #059669; }
-.role-tag.grp-lower { background: rgba(37, 99, 235, 0.13); color: #2563eb; }
-.role-tag.artifact { background: rgba(217, 119, 6, 0.14); color: #b45309; }
-.state-pill { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); flex-shrink: 0; }
-.part-tile.off .state-pill { background: var(--surface); color: var(--muted); }
-.empty-note { font-size: 12px; color: var(--muted); background: var(--surface-2); border: 1px dashed var(--border-strong); border-radius: 10px; padding: 14px; line-height: 1.5; }
-
-.face-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px; }
-.face-opt { display: flex; flex-direction: column; gap: 3px; text-align: left; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; cursor: pointer; color: var(--text); transition: border-color 140ms, background 140ms; }
-.face-opt:hover { border-color: var(--accent); }
-.face-opt.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
-.face-opt-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 650; }
-.face-opt-desc { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
-.plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.plan-item { font-size: 11.5px; line-height: 1.4; color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 7px 10px; }
-.plan-item b { color: var(--text); font-weight: 650; }
-
-.framing-layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 20px; align-items: start; }
-.crop-box-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 12px; background: var(--surface-2); border-radius: 12px; }
-.drag-stage { position: relative; width: 140px; height: 140px; background: var(--slot-bg); border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); display: flex; align-items: center; justify-content: center; cursor: grab; user-select: none; touch-action: none; }
-.drag-stage.dragging { cursor: grabbing; border-style: solid; border-color: var(--accent); }
-.drag-stage.shape-circle { border-radius: 9999px; overflow: hidden; }
-.drag-stage.shape-square { border-radius: 16px; overflow: hidden; }
-.drag-stage.shape-full { border-radius: 10px; overflow: visible; }
-.ctrl-group { display: flex; flex-direction: column; gap: 6px; }
-.ctrl-label { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 650; }
-.ctrl-val { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 500; }
-.seg-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
-.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
-.toggle-row label { font-size: 12px; font-weight: 600; cursor: pointer; }
-.toggle-sub { font-size: 10.5px; color: var(--muted); }
-
-.slot-frame { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--slot-bg); box-shadow: inset 0 0 0 1px var(--slot-ring); }
-.slot-frame.shape-circle { border-radius: 9999px; overflow: hidden; }
-.slot-frame.shape-square { border-radius: 10px; overflow: hidden; }
-.slot-frame.shape-full { border-radius: 0; overflow: visible; background: transparent; box-shadow: none; }
-.mock-row { display: flex; align-items: center; gap: 11px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
-.mock-check { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--muted); opacity: 0.55; flex-shrink: 0; }
-.mock-name { font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
-.mock-pill { font-size: 10.5px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
-.mock-desc { font-size: 11.5px; color: var(--muted); }
-.size-ladder { display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap; padding: 8px 4px 2px; }
-.size-badge { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
-.mock-chat-row { display: flex; align-items: flex-end; gap: 14px; }
-.mock-bubble { flex: 1; background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 11px 14px; font-size: 12.5px; line-height: 1.5; }
-
-.proc-layout { display: grid; grid-template-columns: minmax(380px, 44%) minmax(0, 1fr); gap: 20px; align-items: start; }
-.chip-wrap { display: flex; flex-wrap: wrap; gap: 7px; }
-.proc-list { display: flex; flex-direction: column; gap: 8px; }
-
-.drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 60; }
-.drawer-backdrop.open { display: block; }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 420px; max-width: 92vw; background: var(--surface); border-left: 1px solid var(--border); box-shadow: -12px 0 32px rgba(15, 23, 42, 0.22); z-index: 61; transform: translateX(100%); transition: transform 180ms ease; display: flex; flex-direction: column; padding: 18px; gap: 14px; overflow-y: auto; }
-.drawer.open { transform: translateX(0); }
-.code { background: #0d1117; color: #c9d8ef; border-radius: 10px; padding: 12px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; margin: 0; max-height: 280px; overflow: auto; }
-.log { background: #0d1117; color: #cbd5e1; border-radius: 10px; padding: 10px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; display: flex; flex-direction: column; gap: 6px; min-height: 110px; max-height: 200px; overflow-y: auto; }
-.log-row { padding: 5px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); border-left: 2px solid #22d3ee; word-break: break-word; }
-.log-row.custom { border-left-color: #d97aff; }
-.log-row.err { border-left-color: #fb7185; }
-.textarea { width: 100%; min-height: 96px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); border-radius: 9px; padding: 9px 11px; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
-
-@media (max-width: 980px) {
-	.rig-layout, .framing-layout, .proc-layout { grid-template-columns: 1fr; }
-	.rig-left { position: static; }
-	.parts-grid, .plan-grid { grid-template-columns: 1fr; }
-	.topbar { flex-wrap: wrap; padding: 10px 14px; }
-}
-</style>
-</head>
-<body>
-<header class="topbar">
-	<div class="top-left">
-		<span class="brand">Agent Avatar Studio</span>
-		<span class="divider-v"></span>
-		<div id="avatar-strip" class="avatar-strip"></div>
-		<button id="upload-toggle" class="btn primary sm" type="button">+ Upload</button>
-	</div>
-
-	<div class="tabs" role="tablist">
-		<button id="tab-rig" class="tab-btn active" type="button">Rig &amp; Animate</button>
-		<button id="tab-framing" class="tab-btn" type="button">App Slots &amp; Framing</button>
-		<button id="tab-procedural" class="tab-btn" type="button">Procedural Orbs</button>
-	</div>
-
-	<div class="top-right">
-		<button id="byo-key-btn" class="btn sm" type="button">
-			<span id="byo-key-dot" class="key-dot"></span>
-			<span id="byo-key-label">BYO Key</span>
-		</button>
-		<button id="theme-toggle" class="btn sm" type="button">Dark</button>
-		<button id="dev-toggle" class="btn sm" type="button">Dev / JSON</button>
-	</div>
-</header>
-
-<div id="upload-popover" class="popover-bar">
-	<div class="popover-card">
-		<div class="card-head">
-			<div>
-				<div class="card-title">Upload Character Image</div>
-				<div class="hint">Transparent PNG or WebP works best. Delineates head, face/visor, torso, arms, hands, legs, feet &amp; props.</div>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>Avatar Studio · Agent Avatar</title>
+		<link rel="stylesheet" href="./studio.css" />
+		<link rel="stylesheet" href="./imports.css" />
+	</head>
+	<body>
+		<header>
+			<div class="bar">
+				<h1>
+					<svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+						<rect x="1" y="1" width="34" height="34" fill="var(--accent)" rx="12" />
+						<path d="M4 19Q17 -2 32 17Q19 38 4 19Z" fill="white" />
+						<circle cx="18" cy="18" r="7" fill="#202034" />
+						<circle cx="20" cy="15" r="2.6" fill="white" /></svg
+					>Avatar Studio
+				</h1>
+				<button id="theme" aria-label="Switch theme" title="Switch theme">
+					<svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3Q8 16 21 13Z" /></svg>
+				</button>
+				<button id="export">
+					<svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>Export
+				</button>
+				<label class="primary upload"
+					><svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></svg>Upload image<input
+						type="file"
+						id="file"
+						accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+				/></label>
 			</div>
-			<button id="upload-close" class="btn sm" type="button">Close</button>
-		</div>
-		<div class="popover-row">
-			<input id="ingest-name" class="input" type="text" placeholder="Character name (e.g. Ellen, Frank)">
-			<label id="drop-zone" class="btn primary" style="padding:8px 16px">
-				Choose or Drop Image
-				<input id="image-file" type="file" accept="image/png,image/webp,image/jpeg" hidden>
-			</label>
-		</div>
-		<div id="ingest-status" class="hint"></div>
-	</div>
-</div>
-
-<div id="key-popover" class="popover-bar">
-	<div class="popover-card">
-		<div class="card-head">
-			<div>
-				<div class="card-title">Optional BYO Gemini API Key (100% browser-direct, zero backend)</div>
-				<div class="hint">Stored only in localStorage and sent straight to Gemini Vision for pixel-accurate anatomy &amp; props.</div>
-			</div>
-			<button id="key-close" class="btn sm" type="button">Close</button>
-		</div>
-		<div class="popover-row">
-			<input id="byo-key-input" class="input mono" type="password" placeholder="AIza...">
-			<button id="byo-key-save" class="btn primary" type="button">Save Key</button>
-			<button id="byo-key-clear" class="btn" type="button">Clear</button>
-		</div>
-	</div>
-</div>
-
-<main id="page-rig" class="page">
-	<div id="onboard-banner" class="onboard-banner">
-		<div class="onboard-left">
-			<div id="onboard-spinner" class="scan-spinner"></div>
-			<div>
-				<div id="onboard-stage-text" class="card-title" style="font-size:13px">Analyzing uploaded image...</div>
-				<div id="onboard-sub" class="card-sub">Delineating character parts, joint pivots &amp; surrounding artifacts</div>
-			</div>
-		</div>
-		<div style="display:flex;gap:6px;flex-shrink:0">
-			<button id="banner-key-btn" class="btn primary sm" type="button" style="display:none">Add BYO Key</button>
-			<button id="reanalyze-btn" class="btn sm" type="button" style="display:none">Re-analyze</button>
-		</div>
-	</div>
-
-	<div class="rig-layout">
-		<div class="rig-left">
-			<div class="stage-card">
-				<div class="card-head">
-					<div>
-						<div class="eyebrow">Live Preview</div>
-						<div id="rig-live-title" class="card-title">Gen · Original Artwork face</div>
+		</header>
+		<main>
+			<div id="notice" role="status" hidden></div>
+			<div class="desk">
+				<aside class="library panel">
+					<h2>Studio collection</h2>
+					<div id="core" class="choices"></div>
+					<div class="line"></div>
+					<h2>
+						<svg viewBox="0 0 24 24">
+							<rect x="5" y="10" width="14" height="11" rx="3" />
+							<path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" /></svg
+						>My images
+					</h2>
+					<div id="mine" class="choices"></div>
+					<label class="drop" for="file">Drop an image or <u>browse</u></label>
+					<p>Saved in this browser. Outside the public collection.</p>
+				</aside>
+				<section class="editor panel">
+					<div id="stage">
+						<div class="stage-title"><strong id="title"></strong><span id="state"></span></div>
+						<canvas id="hero" width="800" height="800" aria-label="Animated avatar preview"></canvas>
+						<button id="expand" aria-label="Expand preview" title="Expand preview">
+							<svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></svg>
+						</button>
 					</div>
-					<button id="bd-inspect-btn" class="btn sm" type="button">Inspect Layers</button>
-				</div>
-				<div class="hero-row">
-					<div class="hero-avatar-wrap">
-						<agent-avatar id="hero-bd" kind="puppet" style-preset="live" size="240" theme="light"></agent-avatar>
+					<div class="transport">
+						<button id="play" aria-label="Pause"></button>
+						<button id="replay" title="Replay" aria-label="Replay">
+							<svg viewBox="0 0 24 24"><path d="M5 10a8 8 0 1 1 0 5M4 4v6h6" /></svg>
+						</button>
+						<input type="range" id="seek" aria-label="Animation time" step=".001" min="0" max="1" value="0" />
+						<output id="clock" for="seek"></output>
+						<select id="speed" aria-label="Playback speed">
+							<option value=".25">0.25×</option>
+							<option value=".5">0.5×</option>
+							<option value="1" selected>1×</option>
+							<option value="1.5">1.5×</option>
+						</select>
 					</div>
-					<div id="bd-bubble" class="speech-bubble" data-message-branding="studio">
-						<div>Hover any part on the right to locate its region &amp; joint below, toggle parts on/off, or click <b>Nudge</b> to test bubble interaction.</div>
-						<div id="bd-status-meta" class="speech-meta">All regions active</div>
-					</div>
-				</div>
-				<div id="beh-strip-rig" class="beh-strip"></div>
-			</div>
-
-			<div class="card">
-				<div class="card-head">
-					<div style="display:flex;align-items:center;gap:8px">
-						<span class="eyebrow">Source Anatomy Map</span>
-						<span id="bd-archetype-tag" class="pill"></span>
-					</div>
-					<button id="toggle-boxes-btn" class="btn sm" type="button">Boxes: On</button>
-				</div>
-				<div class="source-box">
-					<div class="source-img-wrap">
-						<img id="bd-source-img" src="./assets/gen/source.webp" alt="Uploaded source avatar">
-						<div id="callout-layer" class="callout-layer"></div>
-					</div>
-					<div id="scan-overlay" class="scan-overlay">
-						<div class="scan-beam"></div>
-					</div>
-				</div>
-				<div id="bd-summary" class="card-sub"></div>
-			</div>
-		</div>
-
-		<div class="rig-right">
-			<div class="card">
-				<div class="card-head">
-					<div>
-						<div class="eyebrow">Character Parts</div>
-						<div class="card-title">Head, face, torso, arms, hands, legs &amp; feet</div>
-					</div>
-					<span id="bd-parts-count" class="pill"></span>
-				</div>
-				<div id="bd-parts-list" class="parts-grid"></div>
-			</div>
-
-			<div class="card">
-				<div class="card-head">
-					<div>
-						<div class="eyebrow">Artifacts Around Agent</div>
-						<div class="card-title">Screens, desk, chair, lamps &amp; props</div>
-					</div>
-					<span id="bd-artifacts-count" class="pill"></span>
-				</div>
-				<div id="bd-artifacts-list" class="parts-grid"></div>
-			</div>
-
-			<div id="face-card" class="card">
-				<div class="card-head">
-					<div>
-						<div class="eyebrow" id="bd-col4-step">Face Inside Visor</div>
-						<div class="card-title" id="bd-col4-title">Choose how the head aperture animates</div>
-					</div>
-				</div>
-				<div id="face-chooser" class="face-grid"></div>
-				<div id="plan-grid" class="plan-grid"></div>
-			</div>
-		</div>
-	</div>
-</main>
-
-<main id="page-framing" class="page hidden">
-	<div class="framing-layout">
-		<div class="card">
-			<div class="card-head">
-				<div>
-					<div class="eyebrow">Slot Framing</div>
-					<div class="card-title">Maximize space in Circle, Square, or Full</div>
-				</div>
-			</div>
-
-			<div class="crop-box-wrap">
-				<div id="fr-drag-stage" class="drag-stage shape-circle">
-					<agent-avatar id="fr-editor" kind="puppet" size="140" theme="light"></agent-avatar>
-				</div>
-				<div class="hint">Drag to pan · live across every slot on the right</div>
-			</div>
-
-			<div class="ctrl-group">
-				<div class="ctrl-label"><span>Shape</span></div>
-				<div id="fr-shape-row" class="seg-3">
-					<button type="button" class="btn active" data-val="circle">Circle</button>
-					<button type="button" class="btn" data-val="square">Square</button>
-					<button type="button" class="btn" data-val="full">Full</button>
-				</div>
-			</div>
-
-			<div class="ctrl-group">
-				<div class="ctrl-label"><span>Object Fit</span></div>
-				<div id="fr-fit-row" class="seg-3">
-					<button type="button" class="btn active" data-val="contain">Contain</button>
-					<button type="button" class="btn" data-val="cover">Cover</button>
-					<button type="button" class="btn" data-val="fill">Fill</button>
-				</div>
-			</div>
-
-			<div id="fr-trim-wrap" class="toggle-row">
-				<div>
-					<label for="fr-autotrim">Auto-trim transparent margin</label>
-					<div class="toggle-sub">Crops empty PNG border so character fills the slot</div>
-				</div>
-				<input id="fr-autotrim" type="checkbox" checked>
-			</div>
-
-			<div class="ctrl-group">
-				<div class="ctrl-label">
-					<span>Zoom</span>
-					<span id="fr-zoom-val" class="ctrl-val">100%</span>
-				</div>
-				<input id="fr-zoom" class="slider" type="range" min="0.6" max="2.2" step="0.05" value="1">
-			</div>
-
-			<div class="ctrl-group">
-				<div class="ctrl-label">
-					<span>Pan Offset</span>
-					<span id="fr-offset-val" class="ctrl-val">0%, 0%</span>
-				</div>
-				<button id="fr-reset" class="btn" type="button">Reset Framing</button>
-			</div>
-		</div>
-
-		<div style="display:flex;flex-direction:column;gap:16px">
-			<div class="card">
-				<div class="card-head">
-					<div>
-						<div class="eyebrow">Real App Surfaces · 1:1 Native DPR + Mipmaps</div>
-						<div class="card-title">Checklist Row (36px) &amp; Size Ladder</div>
-					</div>
-					<div id="beh-strip-framing" style="display:flex;gap:5px;flex-wrap:wrap"></div>
-				</div>
-
-				<div class="mock-row">
-					<span class="mock-check"></span>
-					<div class="slot-frame shape-circle" data-slot-shape style="width:36px;height:36px">
-						<agent-avatar id="fr-slot-36" kind="puppet" size="36" theme="light"></agent-avatar>
-					</div>
-					<div>
-						<div class="mock-name"><span id="fr-mock-name">Gen</span><span id="fr-mock-role" class="mock-pill">Agent</span></div>
-						<div class="mock-desc">Checklist / participant row at 36px — crisp native DPR without CSS downscale blur</div>
-					</div>
-				</div>
-
-				<div class="size-ladder">
-					<div class="size-badge">
-						<div class="slot-frame shape-circle" data-slot-shape style="width:32px;height:32px">
-							<agent-avatar id="fr-sz-32" kind="puppet" size="32" theme="light"></agent-avatar>
+					<div class="motion">
+						<h2>Behaviours</h2>
+						<div id="actions" class="row"></div>
+						<div id="variants" hidden>
+							<h3>Tool motion</h3>
+							<div class="row" id="tools"></div>
 						</div>
-						<span>32px</span>
 					</div>
-					<div class="size-badge">
-						<div class="slot-frame shape-circle" data-slot-shape style="width:44px;height:44px">
-							<agent-avatar id="fr-sz-44" kind="puppet" size="44" theme="light"></agent-avatar>
+				</section>
+				<div class="settings">
+					<section class="panel build">
+						<div class="heading">
+							<h2>Avatar builder</h2>
+							<button id="reset" class="link">Reset</button>
 						</div>
-						<span>44px</span>
-					</div>
-					<div class="size-badge">
-						<div class="slot-frame shape-circle" data-slot-shape style="width:64px;height:64px">
-							<agent-avatar id="fr-sz-64" kind="puppet" size="64" theme="light"></agent-avatar>
+						<div id="private" hidden>
+							<div class="row">
+								<input id="name" maxlength="45" aria-label="Avatar name" /><button id="remove">Remove</button>
+							</div>
+							<p>One image moves as a surface. Adjust its parts to guide the motion.</p>
+							<a href="#inspector">Edit body parts and props ↓</a>
 						</div>
-						<span>64px</span>
-					</div>
-					<div class="size-badge">
-						<div class="slot-frame shape-circle" data-slot-shape style="width:88px;height:88px">
-							<agent-avatar id="fr-sz-88" kind="puppet" size="88" theme="light"></agent-avatar>
+						<label id="faceRow"
+							>Face
+							<select id="face"></select
+						></label>
+						<label id="irisRow"
+							>Iris
+							<select id="iris">
+								<option value="spectrum">Spectrum</option>
+								<option value="lagoon">Lagoon</option>
+								<option value="ember">Ember</option>
+								<option value="orchid">Orchid</option>
+							</select></label
+						>
+						<label id="eyesRow"
+							>Eyes
+							<select id="eyes">
+								<option value="pill">Pill</option>
+								<option value="round">Round</option>
+								<option value="none">Hidden</option>
+							</select></label
+						>
+						<label
+							>Finish
+							<select id="skin"></select
+						></label>
+						<h3>Chat frame</h3>
+						<div class="row" id="shapes"></div>
+						<div id="sizes">
+							<canvas width="144" height="144" style="width: 36px"></canvas
+							><canvas width="176" height="176" style="width: 44px"></canvas
+							><canvas width="256" height="256" style="width: 64px"></canvas>
 						</div>
-						<span>88px</span>
-					</div>
+						<label
+							>Zoom <input id="zoom" type="range" min=".55" max="2.2" step=".01" /><output
+								for="zoom"
+								id="percent"
+							></output
+						></label>
+						<details id="position">
+							<summary>Position and fit</summary>
+							<div id="imageFit">
+								<label
+									>Fit<select id="fit">
+										<option value="contain">Contain</option>
+										<option value="cover">Cover</option>
+										<option value="fill">Fill</option>
+									</select></label
+								>
+								<label>Trim empty space<input id="trim" type="checkbox" /></label>
+							</div>
+							<label>Horizontal<input type="range" min="-.5" max=".5" step=".005" id="offsetX" /></label>
+							<label>Vertical<input type="range" min="-.5" max=".5" step=".005" id="offsetY" /></label>
+							<p>Drag the avatar to move it.</p>
+						</details>
+					</section>
+					<section class="panel chat">
+						<div class="heading">
+							<h2>In chat</h2>
+							<select id="amount" aria-label="Message length">
+								<option value="long">Long message</option>
+								<option value="short">Short message</option>
+								<option value="grow">Typing</option>
+								<option value="tight">Tight space</option>
+							</select>
+						</div>
+						<div id="thread">
+							<div id="slot"></div>
+							<div id="bubble">
+								<div id="copy">
+									<b id="speaker"></b>
+									<div id="words"></div>
+								</div>
+							</div>
+							<canvas id="chatAvatar" width="288" height="288" aria-hidden="true"></canvas>
+						</div>
+						<div class="row">
+							<label><input type="checkbox" id="space" checked />Use free space</label
+							><label><input type="checkbox" id="mirror" />Right side</label>
+						</div>
+					</section>
 				</div>
 			</div>
-
-			<div class="card">
-				<div class="eyebrow">Chat Message Previews</div>
-				<div class="card-title">Compact (44px) vs Standard (64px) Chat</div>
-				<div class="mock-chat-row">
-					<div class="slot-frame shape-circle" data-slot-shape style="width:44px;height:44px">
-						<agent-avatar id="fr-chat-44" kind="puppet" size="44" theme="light"></agent-avatar>
-					</div>
-					<div class="mock-bubble"><b>44px compact chat:</b> Switch between Circle, Square, and Full or turn on Cover + drag to frame the upper body tightly.</div>
+			<div id="inspector"></div>
+			<details class="panel events">
+				<summary>Agent events</summary>
+				<div class="row">
+					<button data-demo="turn">Full reply</button><button data-demo="waiting">Wait for input</button
+					><button data-demo="error">Failed request</button><button id="stop">Stop</button
+					><output id="event" aria-live="polite"></output>
 				</div>
-				<div class="mock-chat-row">
-					<div class="slot-frame shape-circle" data-slot-shape style="width:64px;height:64px">
-						<agent-avatar id="fr-chat-64" kind="puppet" size="64" theme="light"></agent-avatar>
-					</div>
-					<div class="mock-bubble"><b>64px standard chat:</b> Full silhouette readability with premultiplied trilinear mipmaps and 2× SSAA.</div>
+				<div class="row">
+					<input id="url" type="url" aria-label="AG-UI event stream" placeholder="AG-UI stream URL" /><button
+						id="connect"
+					>
+						Connect
+					</button>
 				</div>
+			</details>
+		</main>
+		<dialog id="download">
+			<div class="heading">
+				<h2>Export avatar</h2>
+				<button id="close" aria-label="Close">×</button>
 			</div>
-		</div>
-	</div>
-</main>
-
-<main id="page-procedural" class="page hidden">
-	<div class="proc-layout">
-		<div class="stage-card">
-			<div class="card-head">
-				<div>
-					<div class="eyebrow">Procedural Live Preview</div>
-					<div id="proc-live-title" class="card-title">Glass ball · Default</div>
-				</div>
-			</div>
-			<div class="hero-row">
-				<div class="hero-avatar-wrap">
-					<agent-avatar id="hero-proc" kind="glass" style-preset="live" size="210" theme="light"></agent-avatar>
-				</div>
-				<div id="proc-bubble" class="speech-bubble" data-message-branding="studio">
-					<div>Procedural avatars use exact 1:1 native DPR with 2× SSAA so fine rings, meshes, and glass edges stay razor-sharp even at 36px.</div>
-					<div id="proc-status-meta" class="speech-meta">Glass ball · live</div>
-				</div>
-			</div>
-			<div id="beh-strip-proc" class="beh-strip"></div>
-		</div>
-
-		<div style="display:flex;flex-direction:column;gap:16px">
-			<div class="card">
-				<div class="eyebrow">Procedural Avatars</div>
-				<div id="proc-kind-grid" class="chip-wrap"></div>
-				<div class="eyebrow" style="margin-top:6px">Style Preset</div>
-				<div id="proc-style-grid" class="chip-wrap"></div>
-			</div>
-
-			<div class="card">
-				<div class="card-head">
-					<div>
-						<div class="eyebrow">Workshop Checklist Quality Check (36px)</div>
-						<div class="card-title">All 5 common agent orbs at real 36px list size</div>
-					</div>
-				</div>
-				<div id="proc-checklist" class="proc-list"></div>
-			</div>
-		</div>
-	</div>
-</main>
-
-<div id="drawer-backdrop" class="drawer-backdrop"></div>
-<aside id="dev-drawer" class="drawer" aria-label="Developer tools">
-	<div class="card-head">
-		<div>
-			<div class="eyebrow">Developer Tools</div>
-			<div class="card-title">AG-UI Stream &amp; Portable Rig JSON</div>
-		</div>
-		<button id="dev-close" class="btn sm" type="button">Close</button>
-	</div>
-
-	<div class="ctrl-group">
-		<div class="ctrl-label"><span>Simulate AG-UI Event Stream</span></div>
-		<div class="seg-3">
-			<button class="btn sm" id="play-turn" type="button">Full Turn</button>
-			<button class="btn sm" id="play-wait" type="button">Wait + Nudge</button>
-			<button class="btn sm" id="play-error" type="button">Run Error</button>
-		</div>
-		<div id="event-log" class="log"></div>
-	</div>
-
-	<div class="ctrl-group">
-		<div class="ctrl-label">
-			<span>Portable Descriptor JSON</span>
-			<button id="copy-json" class="btn sm" type="button">Copy</button>
-		</div>
-		<pre id="descriptor-json" class="code"></pre>
-	</div>
-
-	<div class="ctrl-group">
-		<div class="ctrl-label">
-			<span>Apply Custom Rig JSON (No API Key Needed)</span>
-			<button id="apply-rig-btn" class="btn primary sm" type="button">Apply</button>
-		</div>
-		<textarea id="paste-rig-input" class="textarea" placeholder='Paste anatomical rig JSON (parts, artifacts, archetype, behaviorPlan) to apply to the selected uploaded avatar...'></textarea>
-		<div id="paste-rig-status" class="hint"></div>
-	</div>
-</aside>
-
-<script type="module" src="./studio.js"></script>
-</body>
+			<p id="privacy"></p>
+			<button id="project" class="primary">Save project JSON</button>
+			<button id="png">Save frame as PNG</button>
+		</dialog>
+		<script type="module" src="./studio.js"></script>
+	</body>
 </html>
