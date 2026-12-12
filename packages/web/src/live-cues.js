@@ -149,418 +149,263 @@ export const createLiveCues = (g, tools, kind, irisColors) => {
 	}[kind];
 	const { mark, ink, light } = material;
 	const particle = (x, y, angle, size, t) => at(x, y, angle, size, () => mark(t));
-	const think = {
-		glass: (p, t) => {
-			const refraction = sin(t * 3) * 0.16;
-			const color = ice(t * 0.35);
-			for (let j = 0; j < 3; j++) {
-				const x = 57 + 22 * j,
-					y = -130 + 14 * j;
-				poly(
-					[
-						[x, y],
-						[158, -115],
-					],
-					irisColors[j],
-					5,
-				);
-				dot(x, y, 5, '#fff', color, 3);
-			}
-			save(158, -115, refraction);
-			for (let j = -2; j <= 2; j++) {
-				const spread = 0.58 + 0.24 * sin(t * 5) + 0.52 * p.lit;
-				const x = 26 + j * 10 * spread,
-					y = -41 + j * 11 * spread;
-				poly(
-					[
-						[0, 0],
-						[x, y],
-					],
-					irisColors[j + 2],
-					6,
-				);
-				spark(x, y, 5 + 10 * p.lit, irisColors[j + 2]);
-			}
-			scale(1.53 + p.lit * 0.2);
-			prism(t * 2);
-			end();
-		},
-		halo: (p, t) => {
-			const x = 151 + 6 * sin(t * 3),
-				y = -119 - 6 * cos(t * 4);
-			for (let j = 0; j < 3; j++) {
-				const a = -1.2 + j * 0.5 + 0.09 * sin(t * 4 + j);
-				const start = [130 * cos(a), 130 * sin(a)];
-				gleam(...start, 31, '#5cebff');
-				bolt(...start, x, y, t + j, j === 1 ? 1.2 : 0.72);
-			}
-			for (let j = 0; j < 2; j++) {
-				save(x, y, t * 3 + j * PI);
-				const ring = new Path2D();
-				ring.arc(0, 0, 48 + 6 * sin(t * 6), 0, 1.45);
-				draw(ring, null, '#1264ff', 6);
-				draw(ring, null, '#8ffaff', 2);
-				end();
-			}
-			particle(x, y, 0.08 * sin(t * 8), 1.54 + 0.22 * p.lit, t);
-		},
-		liquid: (p, t) => {
-			const a = 0.5 + 0.5 * sin(t * 4);
-			save(89, -89, 0.63);
-			shape(
-				'M-43 3 Q-18 11 -9 -26 Q-6 -44 0 -46 Q10 -40 10 -24 Q18 3 47 3 Q0 23 -43 3',
-				lin(0, 7, 0, -40, '#33ede8', '#0a94b1', '#9affff'),
-				'#83ffed',
-				3,
-			);
-			oval(0, 5, 46 - 13 * a, 10 - 3 * a, null, '#ecfffe', 3);
-			end();
-			particle(157 + 5 * a, -123 - 25 * a, 0.52, 1.19 + 0.26 * p.lit, t);
-			particle(111, -160 - 10 * a, 0.14, 0.52, t);
-			particle(187, -75 + 10 * a, 1.1, 0.46, t);
-		},
-		face: (p, t) => {
-			const cord =
-				'M40 -122 C136 -143 145 -46 196 -87 C246 -127 148 -157 145 -99 S81 -52 85 -94 S133 -137 177 -86';
-			save(0, -7 * sin(3 * t));
-			line(cord, '#54124c', 23);
-			line(cord, rain(t * 1.3, '#ff775b', '#fe378c', '#aa33ed', '#65f4ff', '#ff775b'), 18);
-			line(cord, '#ffffffa8', 3);
-			g.setLineDash([13, 300]);
-			g.lineDashOffset = -t * 140;
-			line(cord, '#fff', 6);
-			end();
-		},
-		core: (p, t) => {
-			save(130, -107, 0.35 * sin(t * 2));
-			for (const side of [-1, 1]) {
-				save(0, 0, side * 0.73);
-				oval(0, 0, 75, 20, null, '#663b25', 10);
-				oval(0, 0, 75, 20, null, brass(), 6);
-				const a = side * t * 3;
-				dot(75 * cos(a), 20 * sin(a), 9, '#ffe8a6', '#553027', 3);
-				end();
-			}
-			particle(0, 0, 0, 1.1, t * 1.3);
-			particle(-43, 31, 0, 0.69, -t * 2 + 0.28);
-			end();
-		},
-		mesh: (p, t) => {
-			const vertices = [
-				[40, -117],
-				[94, -74],
-				[129, -23],
-				[103, -162],
-				[155, -111],
-				[187, -49],
-				[181, -142],
-			];
-			const points = vertices.map(([x, y], j) => {
-				if (j < 3) return [x, y];
-				const rise = clamp((p.thought - 0.55) * 2.3) * clamp((t - 0.53 - (j - 3) * 0.15) * 3.2);
-				const [ax, ay] = vertices[(j - 3) % 3];
-				return [ax + rise * (x - ax + 9 * sin(t * 2 + j)), ay + rise * (y - ay + 11 * cos(t * 2 + j))];
-			});
-			const faces = [
-				[0, 1, 3],
-				[3, 1, 4],
-				[1, 2, 4],
-				[2, 5, 4],
-				[3, 4, 6],
-				[4, 5, 6],
-			];
-			for (let j = 0; j < faces.length; j++) {
-				const pts = faces[j].map((k) => points[k]);
-				const fired = cos(t * 4 - j * 1.1) > 0.53 || p.lit > 0.55;
-				poly(pts, '#392586', 8, fired ? '#9786fb' : '#4435a6c9');
-				poly([...pts, pts[0]], '#cbd2ff', 3);
-			}
-			for (let j = 0; j < points.length; j++) node(...points[j], cos(t * 4 - j) > 0 || p.lit > 0.5);
-			const u = (t * 1.32) % 1;
-			const a = points[1],
-				b = points[4];
-			dot(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 6, '#fff');
-		},
-		pod: (p, t) => {
-			const cord = 'M0 -155H38Q54 -155 54 -139V-130Q54 -114 72 -114H128';
-			line(cord, '#293358', 10);
-			line(cord, '#96faff', 4);
-			save();
-			g.setLineDash([12, 28]);
-			g.lineDashOffset = -t * 76;
-			line(cord, '#00b4e4', 6);
-			end();
-			for (let j = 0; j < 3; j++) box(104 + j * 18, -78, 10, 22 + 4 * sin(t * 6 - j), 3, '#6287af');
-			particle(138, -118, 0, 1.58, t);
-			for (let j = 0; j < 3; j++) {
-				const h = 20 + 11 * sin(t * 5 - j * 1.5) + 12 * p.lit;
-				box(182 + j * 11, -109 - h, 9, h, 3, '#1a729a', '#90faff', 1.5);
-			}
-		},
-		ghost: (p, t) => {
-			save(0, 8 * sin(t * 3));
-			const tail = 'M72 -82Q145 -44 137 -81T146 -113';
-			line(tail, '#7054c6', 23);
-			line(tail, lin(75, -60, 142, -110, '#cbc4ff', '#8c74f1', '#fff'), 18);
-			particle(153, -128, 0.14, 1.39 + 0.23 * p.lit, t);
-			spark(98, -142, 13 + 6 * sin(t * 4), '#947afa');
-			spark(196, -64, 9 + 5 * cos(t * 4), '#61bdfd');
-			end();
-		},
-	}[kind];
 
-	const beam = (points, t, amount = 1) => {
-		const [a, b] = [points[0], points.at(-1)];
-		if (kind === 'halo') {
-			bolt(...a, ...b, t, 0.66 * amount);
-			return;
-		}
-		const colour =
-			kind === 'glass'
-				? ice(t)
-				: kind === 'face'
-					? rain(t, '#ff7359', '#ff36a2', '#834ded', '#66fff4', '#ff7359')
-					: kind === 'core'
-						? brass()
-						: light;
-		const l = new Path2D();
-		l.moveTo(...a);
-		if (kind === 'liquid' || kind === 'ghost' || kind === 'face') {
-			const mx = (a[0] + b[0]) / 2,
-				my = (a[1] + b[1]) / 2;
-			const drift = 26 * sin(t * 4);
-			l.bezierCurveTo(mx - drift, my - 29, mx + drift, my + 29, ...b);
-		} else if (kind === 'pod') {
-			l.lineTo(a[0], b[1]);
-			l.lineTo(...b);
-		} else for (const v of points.slice(1)) l.lineTo(...v);
-		const width = kind === 'mesh' ? 7 : kind === 'face' ? 17 : 11;
-		draw(l, null, ink, width * amount);
-		draw(l, null, colour, (width - 4) * amount);
-		if (kind === 'mesh') for (const v of points) node(...v, false);
-	};
-	const work = (p, t, tool) => {
-		const f = (t / 0.975) % 1;
-		const index = Math.floor(t / 0.975);
-		const port = [
-			p.x + p.gx * 53,
-			p.y + (kind === 'core' ? 50 : kind === 'ghost' ? 76 : kind === 'pod' ? 89 : 93),
-		];
-		const reach = (x, y) => beam([port, [x * 0.72, 113], [x, y]], t);
-		if (tool === 'cards') {
-			const x = 98 - 196 * (f * f * (3 - 2 * f)),
-				y = 142 - 41 * sin(f * PI);
-			for (let side of [-1, 1]) {
-				save(92 * side, 143, 0.27 * side);
-				if (kind === 'liquid' || kind === 'halo') {
-					for (let j = 0; j < 3; j++) oval(0, 10 * j, 36, 11, ink, light, 3);
-				} else if (kind === 'core') {
-					oval(0, 9, 37, 19, brass(), ink, 4);
-					oval(0, 6, 26, 12, ink, light, 3);
-				} else if (kind === 'mesh' || kind === 'glass') {
-					poly(
-						[
-							[-38, 0],
-							[-22, 23],
-							[22, 23],
-							[38, 0],
-						],
-						light,
-						3,
-						ink,
-					);
-					poly(
-						[
-							[-22, 23],
-							[0, 6],
-							[22, 23],
-						],
-						light,
-						2,
-					);
-				} else if (kind === 'face' || kind === 'ghost') {
-					beam(
-						[
-							[-32, 8],
-							[32, 8],
-						],
-						t * side,
-					);
-				} else
-					for (let j = 0; j < 3; j++) {
-						const y = 13 * j;
-						box(-37, y - 17, 74, 25, 10, ink, light, 3);
-					}
-				end();
-			}
-			reach(x, y);
-			particle(x, y, -0.26 + 0.52 * f, 1 + 0.32 * p.lit, t);
-		} else if (tool === 'steps') {
-			const n = t / 1.3;
-			for (let j = 0; j < 3; j++) {
-				const x = (j - 1) * 92,
-					y = 144;
-				const amount = clamp((n - j) * 2.1);
-				if (j > 0)
-					beam(
-						[
-							[x - 92, y],
-							[x, y],
-						],
-						t,
-					);
-				if (j === Math.floor(n)) reach(x, y);
-				save();
-				g.globalAlpha *= 0.4 + 0.6 * amount;
-				particle(x, y, 0, 0.86, t * amount);
-				end();
-				if (amount === 1) spark(x + 17, y - 20, 12, light);
-			}
-		} else if (tool === 'window') {
-			save(0, 136);
-			const panel = new Path2D();
-			if (kind === 'glass' || kind === 'mesh') {
-				panel.moveTo(-98, -50);
-				panel.lineTo(98, -50);
-				panel.lineTo(128, -19);
-				panel.lineTo(128, 19);
-				panel.lineTo(98, 50);
-				panel.lineTo(-98, 50);
-				panel.lineTo(-128, 19);
-				panel.lineTo(-128, -19);
-				panel.closePath();
-			} else panel.roundRect(-124, -50, 248, 100, kind === 'pod' ? 16 : 50);
-			draw(panel, lin(0, -50, 0, 50, ink, '#10132cf5'), light, 4);
-			end();
-			for (let j = 0; j < 2; j++) {
-				const y = 115 + 43 * j,
-					x = 85 * sin(t * 4 + j * 0.86);
-				beam(
-					[
-						[-104, y],
-						[104, y],
-					],
-					t + j,
-					0.86,
-				);
-				if (j === 0) reach(x, y);
-				particle(x, y, 0.18 * cos(t * 4 + j), 0.8, t);
-			}
-		} else if (tool === 'tray') {
-			for (let index = 0; index < 4; index++) {
-				save((index - 1.5) * 71, 152);
-				line('M-29 -6 V1 Q-29 21 -14 21 H14 Q29 21 29 1V-6', ink, 11);
-				line('M-29 -6 V1 Q-29 21 -14 21 H14 Q29 21 29 1V-6', light, 5);
-				end();
-			}
-			for (let j = 0; j < 4; j++) {
-				const up = j === index ? sin(PI * f) ** 2 : 0,
-					x = (j - 1.5) * 71,
-					y = 146 - up * 49;
-				if (j === index) reach(x, y);
-				particle(x, y, up * 0.43, 0.72 + 0.45 * up, t);
-			}
-		} else {
-			const turn = Math.sin(t * 6.2);
-			save(73, 109, turn * 0.76);
-			for (let j = 0; j < 6; j++) {
-				save(0, 0, (j * full) / 6);
-				box(-11, -64, 22, 26, 4, ink, light, 3);
-				end();
-			}
-			dot(0, 0, 52, ink, light, 5);
-			dot(0, 0, 42, null, '#ffffff74', 2);
-			particle(0, 0, 0, 1.13, t);
-			end();
-			beam(
-				[
-					[-42, 91],
-					[8, 127],
-					[46, 121],
-				],
-				t,
-			);
-		}
-	};
-	const scan = (p, t) => {
-		const angle = p.gx * 1.42 - PI / 2;
-		save(p.x, p.y, angle + 0.28 * p.gy);
-		scale(0.87);
-		const width = 32 - 19 * p.lit;
-		if (kind === 'glass') {
-			const x = 177;
-			poly(
-				[
-					[95, -47],
-					[x, -width],
-					[x, width],
-					[95, 47],
-				],
-				null,
-				0,
-				lin(95, 0, x, 0, '#8afaff00', irisColors[0] + '77'),
-			);
-			for (const side of [-1, 1]) {
-				save(x, side * width);
-				scale(1, side);
-				line('M-16 10H10V-11', ink, 11);
-				line('M-16 10H10V-11', irisColors[0], 6);
-				end();
-			}
-			spark(x, 0, 7 + 10 * p.lit, '#fff');
-		} else if (kind === 'pod') {
-			for (let j = -2; j <= 2; j++) {
-				const h = 12 + 22 * (0.5 + 0.5 * sin(t * 7 + j));
-				box(153, -j * 15 - 4, h, 9, 3, ink, light, 2);
-			}
-		} else if (kind === 'mesh') {
-			for (let j = -1; j <= 1; j++)
-				beam(
-					[
-						[109, j * 61],
-						[158, 12 * j],
-						[179, 0],
-					],
-					t,
-					0.7,
-				);
-			node(179, 0, true);
-		} else if (kind === 'halo' || kind === 'liquid') {
-			for (let j = 0; j < 3; j++) {
-				const wave = (t * 1.75 + j / 3) % 1;
-				save(143 + wave * 47, 0);
-				g.globalAlpha *= 1 - wave;
-				scale(0.7 + wave * 0.6);
-				if (kind === 'halo') bolt(0, -41, 0, 41, t + j, 0.76);
-				else {
-					line('M0 -44Q25 0 0 44', ink, 10);
-					line('M0 -44Q25 0 0 44', light, 5);
-				}
-				end();
-			}
-		} else {
-			const reach = 170 + 8 * sin(3 * t);
-			beam(
-				[
-					[92, 0],
-					[reach, 0],
-				],
-				t,
-			);
-			particle(reach, 0, -angle, 0.86, t);
-		}
-		end();
+	const trim = (t) => {
+		if (kind === 'glass') return ice(t * 0.54);
+		if (kind === 'face') return rain(t, '#ff8654', '#ff4091', '#8c46ff', '#52e9ff', '#ff8654');
+		if (kind === 'core') return brass();
+		return lin(-44, -37, 32, 55, '#fff', light, ink, light);
 	};
 	const thinking = (p, t) => {
+		const rise = p.thought;
+		const idea = p.lit;
+		const lift = 4 * sin(3 * t);
+		const x = 72,
+			y = -119 + lift + 24 * (1 - rise);
+		const square = kind === 'pod';
+		const outline =
+			kind === 'mesh'
+				? 'M-77 8 L-64 -20 -39 -27 -24 -48 12 -51 32 -37 56 -35 78 -8 73 19 52 37 23 36 1 49 -30 40 -54 40Z'
+				: square
+					? 'M-72 -23H-49V-41H47V-27H73V27H51V42H-45V30H-72Z'
+					: 'M-52 34 C-87 34 -89 -17 -57 -22 Q-51 -47 -23 -39 C-14 -58 24 -55 31 -35 C51 -43 68 -28 66 -15 C93 -3 77 37 51 34 Q38 52 14 41 Q-10 57 -29 38 Q-42 44 -52 34Z';
+		for (let n = 0; n < 2; n++) {
+			const r = (7 + 4 * n) * clamp(rise * 3 - n * 0.53) * (1 - idea);
+			if (r < 1) continue;
+			const tx = x - 100 + n * 16,
+				ty = y + 61 - n * 19;
+			if (square) box(tx - r, ty - r, 2 * r, 2 * r, 2, 'white', ink, 4);
+			else dot(tx, ty, r, rad(tx - 4, ty - 4, 15, 'white', 'white', light), ink, 4);
+		}
+		const pop = clamp(rise * 1.6 - 0.6);
+		if (!pop) return;
+		save(x, y, -0.08 + 0.15 * idea);
+		scale(pop * (1 + 0.12 * sin(PI * pop)));
+		if (idea < 1) {
+			save();
+			scale(1 - idea);
+			shape(outline, '#fff', '#ffffffbd', 12);
+			shape(outline, lin(0, -35, 0, 60, '#fff', '#fff', light), ink, 9);
+			line(outline, trim(t), 4);
+			for (let j = -1; j <= 1; j++) {
+				const hop = max(0, sin(6.4 * t - j * 1.32)) ** 4;
+				const u = 32 * j,
+					v = 3 - 10 * hop;
+				if (square) box(u - 10, v - 10, 20, 20, 3, ink);
+				else if (kind === 'mesh')
+					poly(
+						[
+							[u - 13, v],
+							[u, v - 13],
+							[u + 13, v],
+							[u, v + 13],
+						],
+						ink,
+						2,
+						ink,
+					);
+				else {
+					dot(u, v, 10 + 2 * hop, ink);
+					if (kind === 'glass' || kind === 'liquid') dot(u - 3, v - 4, 3, '#fff');
+				}
+			}
+			end();
+		}
+		if (idea > 0)
+			at(3, 8, 0.26, 1.65 * (idea + 0.13 * sin(PI * idea)), () => {
+				gleam(0, -4, 51, '#ffce23');
+				dot(0, -10, 26, 'white', '#fff', 4);
+				shape(
+					'M-11 17C-11 7 -24 6 -24 -10A24 24 0 1 1 24 -10C24 6 11 7 11 17Z',
+					rad(-9, -22, 39, '#fffac9', '#ffdf39', '#ff9515'),
+					'#613316',
+					5,
+				);
+				line('M-4 17L-7 -6Q0 0 7 -6L4 17', '#a85910', 4);
+				box(-11, 17, 22, 14, 6, '#6b7397', '#342739', 5);
+				line('M-8 23H7', '#fff', 3);
+				for (const dir of [-1, 1]) {
+					save();
+					scale(dir, 1);
+					line('M35 -10H44 M29 -30L35 -36 M30 9L37 14', '#fff9d4', 9);
+					line('M35 -10H44 M29 -30L35 -36 M30 9L37 14', '#ff9515', 6);
+					end();
+				}
+			});
+		end();
+	};
+	const grip = (y, size) => {
+		if (kind === 'ghost') {
+			oval(
+				-7,
+				y,
+				34 * size,
+				25 * size,
+				lin(-14, y - 19, 12, y + 26, '#fff', '#c8bcff', '#8371db'),
+				'#7965bf',
+				4,
+			);
+			oval(12, y - 12, 14 * size, 10 * size, '#efeaff', '#998ce6', 3);
+		} else if (kind === 'pod') {
+			for (const offset of [-1, 0, 1])
+				box(
+					-24 * size,
+					y + offset * 15 * size - 7 * size,
+					46 * size,
+					16 * size,
+					7,
+					lin(-20, 0, 17, 0, 'white', '#99acd0'),
+					'#24375a',
+					4,
+				);
+		}
+	};
+	let focusX = 0,
+		focusY = 0;
+	const focus = () => {
+		const matrix = g.getTransform();
+		focusX = (matrix.e * 448) / g.canvas.width - 224;
+		focusY = (matrix.f * 448) / g.canvas.width - 224;
+	};
+	const scan = (p, t) => {
+		const glass = kind === 'glass';
+		const sweep = p.gx;
+		const x = focusX;
+		const y = focusY + 65 * (1 - p.scan);
+		const r = (glass ? 85 : 84) + 12 * p.lit;
+		const a = -0.84 + 0.85 * clamp((sweep + 0.05) / 1.05);
+		const ratio = g.canvas.width / 448;
+		const sample = (r * ratio) / (glass || kind === 'core' ? 1.47 : 1.25);
+		save(x, y);
 		save();
-
-		const turn = (1 - p.thought) * 0.16;
-		g.rotate(turn);
-		scale(0.82 + 0.18 * p.thought);
-		think(p, t);
+		g.beginPath();
+		g.arc(0, 0, r, 0, full);
+		g.clip();
+		g.drawImage(
+			g.canvas,
+			(224 + x) * ratio - sample,
+			(224 + y) * ratio - sample,
+			2 * sample,
+			2 * sample,
+			-r,
+			-r,
+			2 * r,
+			2 * r,
+		);
+		dot(0, 0, r, rad(0, 0, r, '#a6efff00', '#a6efff0b', '#97edff65'));
+		end();
+		save(0, 0, a);
+		const length = 86 - 26 * max(0, sweep) - 8 * p.lit;
+		box(-13, r - 7, 26, 34, 7, light, '#181a32', 6);
+		box(-20, r + 15, 40, length, 17, lin(-19, 0, 19, 0, ink, light, ink, '#161834'), '#17172e', 7);
+		line('M-10 ' + (r + 28) + 'v' + (length - 31), '#ffffffb0', 5);
+		grip(r + 14 + length * 0.48, 0.87);
+		end();
+		dot(0, 0, r, null, '#12152e', 23);
+		dot(0, 0, r, null, trim(t), 14);
+		dot(0, 0, r - 6, null, '#f3fdff', 3);
+		save(0, 0, 0.17 * sweep);
+		scale(r / 88);
+		line('M-64 -30Q-49 -61 -17 -68', '#ffffffd9', 10);
+		line('M-69 -14L-70 -8', '#fff', 7);
+		line('M44 55Q61 44 69 20', '#ffffff99', 5);
+		end();
 		end();
 	};
 
+	const work = (p, t, tool) => {
+		const stage = Math.floor(p.turn);
+		const phase = p.turn - stage;
+		const slide = (a, b) => {
+			const u = clamp((phase - a) / (b - a));
+			return u * u * (3 - 2 * u);
+		};
+		const steel = lin(-38, -80, 56, 43, '#929dbc', '#ffffff', '#a4b1d2', '#eef7ff');
+		const edge = '#19213e';
+		save(0, 106 + (1 - p.work) * 52);
+		scale(0.72 + 0.28 * p.work);
+		if (tool === 'wrench') {
+			const swing = 0.73;
+			const torque = swing * 1.15 * (stage + slide(0.19, 0.47));
+			save(83, 6, torque);
+			const rim = new Path2D();
+			for (let j = 0; j < 32; j++) {
+				const r = j % 4 < 2 ? 68 : 50;
+				rim.lineTo(r * cos((j * PI) / 16), r * sin((j * PI) / 16));
+			}
+			rim.closePath();
+			draw(rim, trim(t), edge, 7);
+			dot(0, 0, 41, ink, edge, 4);
+			end();
+			save(83, 6, -1.64 + swing * p.stroke);
+			scale(0.99);
+			const spanner =
+				'M-14 -26 L-14 -105 C-15 -119 -45 -120 -44 -153 Q-44 -175 -22 -189 L-22 -151 L0 -137 L22 -151 L22 -189 Q44 -175 44 -153 C45 -120 15 -119 14 -105 L14 -26 A31 31 0 1 1 -14 -26Z';
+			line(spanner, '#ffffffda', 13);
+			shape(spanner, lin(-38, 0, 38, 0, '#727c9b', '#ffffff', '#dfefff', '#94a7be', '#fff'), edge, 8);
+			box(-8, -111, 16, 79, 8, ink);
+			line('M-3 -103V-42', light, 4);
+			grip(-83, 0.92);
+			end();
+			save(83, 6, torque);
+			const nut = [];
+			for (let j = 0; j < 6; j++) nut.push([18 * cos((j * PI) / 3), 18 * sin((j * PI) / 3)]);
+			poly(nut, edge, 5, '#ffbc40');
+			end();
+		} else if (tool === 'steps') {
+			box(-95, -62, 190, 141, 17, ink, edge, 6);
+			box(-85, -53, 170, 122, 11, '#fff');
+			box(-40, -73, 80, 28, 9, steel, edge, 6);
+			for (let j = 0; j < 3; j++) {
+				const y = -23 + 34 * j;
+				box(-70, y - 11, 22, 22, 4, null, ink, 4);
+				line('M-29 ' + y + 'h' + (j === 1 ? 65 : 90), ink, 9);
+				const tick = j < stage ? 1 : j === stage ? slide(0.28, 0.5) : 0;
+				if (tick) at(-60, y, 0, tick, () => line('M-12 0L-1 10L19 -14', '#009463', 9));
+			}
+			const row = min(2, stage + slide(0.78, 0.98));
+			save(-60 + 37 * (1 - p.lit), -23 + 34 * row - 10 * (1 - p.lit), 0.83 + 0.22 * p.lit);
+			shape('M0 0L-13 -28V-111H13V-28Z', '#ffc040', edge, 6);
+			box(-13, -122, 26, 24, 5, '#ff6873', edge, 5);
+			line('M-11 -28H11', edge, 5);
+			end();
+		} else if (tool === 'window') {
+			box(-116, -68, 232, 133, 15, steel, edge, 7);
+			box(-103, -56, 206, 108, 9, edge);
+			line('M-84 -32L-67 -19L-84 -6', light, 9);
+			for (let j = 0; j < 3; j++) {
+				const w = (96 - 17 * j) * clamp(p.turn - j);
+				if (w) box(-46, -36 + 29 * j, w, 13, 4, j === 1 ? '#fff' : light);
+			}
+			box(-135, 55, 270, 23, 10, steel, edge, 7);
+			line('M-31 61H31', edge, 8);
+		} else {
+			const tray = tool === 'tray';
+			const card = (x, y, a, n) => {
+				save(x, y, a);
+				box(-58, -55, 116, 112, 12, 'white', edge, 6);
+				box(-51, -47, 102, 34, 7, n % 2 ? ink : light);
+				line('M-34 5H34M-34 26H11', ink, 8);
+				end();
+			};
+			if (tray) {
+				box(-110, -21, 220, 91, 16, ink, edge, 7);
+				const drop = slide(0.11, 0.48);
+				save();
+				g.globalAlpha *= slide(0, 0.1) * (1 - slide(0.66, 0.95));
+				card(76 - 91 * drop, -12 - 56 * sin(PI * drop) + 27 * drop, 0.42 * (1 - drop), stage);
+				end();
+				shape('M-123 5H-50L-32 27H32L50 5H123L107 66H-107Z', trim(t), edge, 7);
+				line('M-24 48H24', edge, 7);
+			} else {
+				const move = slide(0.1, 0.63);
+				card(-58, 14, -0.22, stage);
+				card(58, 14, 0.22, stage);
+				card(58 - 116 * move, 14 - 52 * sin(PI * move), 0.22 - 0.44 * move, stage + 1);
+			}
+		}
+		end();
+	};
 	const confused = (p, t) => {
 		const dir = Math.sin(p.tilt * 2);
 		save(96 * dir, -136 + 5 * sin(t * 4), 0.21 * dir);
@@ -676,8 +521,9 @@ export const createLiveCues = (g, tools, kind, irisColors) => {
 		end();
 	};
 	return {
-		attached: (p, t) => cue(p.thought, thinking, p, t),
+		focus,
 		free: (p, t, tool) => {
+			cue(p.thought, thinking, p, t);
 			cue(p.ask, confused, p, t);
 			cue(p.work, work, p, t, tool);
 			cue(p.scan, scan, p, t);

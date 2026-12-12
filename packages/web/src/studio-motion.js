@@ -1111,6 +1111,11 @@ const actor = (g, { images: im, visorCanvas, faceMode = 'original', eyes = 'pill
 };
 
 const expression = (t, mode, i, tool, follow) => {
+	const spring = [0.68, 1.06, 1.27, 1.12, 0.53, 0.78, 0.86, 1.32][i];
+	if (mode === 'think' || mode === 'search' || mode === 'tools') {
+		const fraction = t / durations[mode];
+		t += (1 - spring) * 0.24 * sin(tau * fraction);
+	}
 	const q = (a, b) => ramp(t, a, b),
 		k = (...v) => key(t, ...v),
 		s = t / durations[mode],
@@ -1137,6 +1142,9 @@ const expression = (t, mode, i, tool, follow) => {
 		work: 0,
 		thought: 0,
 		scan: 0,
+		stroke: 0,
+		grip: 0,
+		turn: 0,
 		read: 0,
 		wait: 0,
 		tap: 0,
@@ -1145,72 +1153,179 @@ const expression = (t, mode, i, tool, follow) => {
 	const blink = 1 - abs(s - (0.45 + 0.017 * i)) * 26;
 	p.shut = cl(blink);
 	if (mode === 'think') {
-		const up = k(0, 0, 0.33, -0.54, 0.56, -0.52, 1, 1, 2.64, 0.75, 3, 1, 3.8, 0.91, 4.47, 0);
-		p.gx = (0.66 + 0.09 * sin(4 * t)) * up;
-		p.gy = -0.69 * up;
-		p.y += up * 12;
-		p.roll -= 0.16 * up;
-		p.thought = q(0.44, 0.91) * (1 - q(3.88, 4.42));
-		p.lit = q(2.94, 3.25) * (1 - q(3.57, 4.04));
-		p.open = 1 - 0.34 * up + 0.62 * p.lit;
-		p.speed = up * 1.5;
-		p.y -= 15 * p.lit;
-		p.x = -16 * p.thought;
-		p.scale -= 0.14 * p.thought;
-		p.shut = cl(1 - abs(t - 2.88) * 11);
+		const dip = k(0, 0, 0.25, 1, 0.63, 0, 2.77, 0, 3.04, 1, 3.23, 0, 3.55, 0.26, 3.8, 0);
+		const ponder = q(0.25, 0.78) * (1 - q(3, 3.32));
+		const glance = k(
+			0,
+			0,
+			0.23,
+			-0.46,
+			0.34,
+			-0.46,
+			0.47,
+			0.96,
+			1.43,
+			0.96,
+			1.56,
+			-0.53,
+			2.13,
+			-0.53,
+			2.24,
+			0.83,
+			2.91,
+			0.83,
+			3.06,
+			0.06,
+			3.18,
+			0.82,
+			3.9,
+			0.82,
+			4.08,
+			0,
+		);
+		p.thought = q(0.32, 0.74) * (1 - q(3.99, 4.33));
+		p.lit = q(3.04, 3.25) * (1 - q(4.21, 4.56));
+		p.gx = glance;
+		p.gy = 0.54 * dip - 0.92 * q(0.34, 0.52) * (1 - q(3.91, 4.12));
+		p.x = -36 * p.thought + 8 * glance - 11 * p.lit;
+		p.y = 28 * p.thought + 22 * dip - 28 * spring * p.lit;
+		p.scale = 1 - 0.14 * p.thought + 0.08 * p.lit;
+		p.roll = k(
+			0,
+			0,
+			0.24,
+			0.12,
+			0.74,
+			-0.29,
+			1.56,
+			-0.24,
+			1.94,
+			0.12,
+			2.19,
+			0.12,
+			2.58,
+			-0.22,
+			3.02,
+			-0.1,
+			3.25,
+			0.09,
+			3.62,
+			-0.06,
+			4.6,
+			0,
+		);
+		p.tilt = -0.52 * ponder;
+		p.open = 1 - 0.32 * ponder + 0.4 * p.lit;
+		p.squash = spring * (0.17 * dip - 0.09 * q(3.03, 3.2) * (1 - q(3.2, 3.46)));
+		p.shut = max(cl(1 - abs(t - 0.31) * 9), cl(1 - abs(t - 3.03) * 8));
+		p.speed = -0.7 * ponder + 1.1 * p.lit;
 	} else if (mode === 'search') {
-		const u = (v) => key(v, 0, 0, 0.64, -1, 1.28, -1, 2.39, 1, 2.86, 1, 3.22, 0.27, 3.94, 0.27, 4.48, 0),
-			look = u(t + 0.19);
-		p.gx = 0.96 * look;
-		p.gy = 0.4 * e * sin(t * 3 - 1);
-		p.x = 29 * u(t);
-		p.y += 14 * e * cos(3.3 * t);
-		p.roll += 0.26 * u(t);
-		p.focus = p.scan = e;
-		p.open = 1 - 0.26 * e + 0.45 * q(3.04, 3.27) * (1 - q(3.62, 3.9));
-		p.speed = 1.8 * e;
-		p.lit = q(3.03, 3.27) * (1 - q(3.65, 4));
-		p.shut = 0;
+		const sweep = (u) =>
+			key(
+				u,
+				0,
+				0,
+				0.18,
+				0,
+				0.46,
+				-1,
+				1.24,
+				-1,
+				1.68,
+				0.12,
+				1.96,
+				0.12,
+				2.25,
+				1,
+				2.86,
+				1,
+				3.08,
+				-0.32,
+				3.29,
+				-0.32,
+				3.42,
+				0.43,
+				4,
+				0.43,
+				4.46,
+				0,
+			);
+		const spot = q(3.25, 3.44) * (1 - q(3.97, 4.38));
+		p.scan = e;
+		p.focus = 0.54 * e + 0.46 * spot;
+		p.gx = sweep(t + 0.14);
+		p.gy = k(
+			0,
+			0,
+			0.5,
+			0.34,
+			0.98,
+			-0.42,
+			1.18,
+			-0.42,
+			1.67,
+			0.62,
+			2.28,
+			-0.26,
+			2.7,
+			0.3,
+			3.12,
+			0.54,
+			3.34,
+			0.14,
+			4.01,
+			0.14,
+			4.43,
+			0,
+		);
+		p.x = 39 * sweep(t);
+		p.y = 21 * p.gy - 12 * e + 14 * spot;
+		p.roll = (0.09 + 0.2 * spring) * sweep(t - 0.08 * spring);
+		p.scale = 1 - 0.06 * e + 0.18 * spot;
+		p.open = 1 - 0.29 * e + 0.54 * spot;
+		p.tilt = -0.28 * e * sweep(t);
+		p.lit = spot;
+		p.shut = cl(1 - abs(t - 1.41) * 11);
+		p.speed = -0.42 * e;
 	} else if (mode === 'tools') {
-		let beat = t * 3.1,
-			stroke = sin(beat),
-			knock = pow(max(0, -cos(beat * 2)), 4) * e;
-		p.x = 24 * stroke * e;
-		p.roll += 0.29 * stroke * e;
-		p.y += e * 14 + knock * 17;
-		p.gx = e * stroke * 0.82;
-		p.gy = e * 0.53;
+		const step = min(3, max(0, (t - 0.33) / 1.03));
+		const phase = step % 1;
+		const stroke = key(phase, 0, 0, 0.19, -0.15, 0.47, 1, 0.55, 0.93, 0.67, 0.93, 1, 0);
+		const impact = key(phase, 0, 0, 0.33, 0, 0.48, 1, 0.76, 0);
+		const isWrench = tool === 'wrench';
 		p.work = e;
-		p.lit = knock;
-		p.open -= 0.34 * e;
-		p.speed = e * 2.2;
-		p.squash = 0.12 * knock;
-		p.shut = 0;
-		const f = (t / 0.975) % 1;
-		if (tool === 'cards') {
-			p.gx = e * (0.89 - 1.78 * smooth(f));
-			p.gy = e * (0.66 - 0.28 * sin(pi * f));
-			p.roll = -0.16 * e * sin((t * tau) / 0.975);
-			p.x = p.gx * 19;
-			p.lit = e * pow(sin(pi * f), 5);
-		}
-		if (tool === 'steps') {
-			p.gx = e * (Math.floor(t / 1.3) - 1) * 0.8;
-			p.gy = 0.82 * e;
-			p.lit = e * pow(sin((t * pi) / 1.3), 6);
-		}
-		if (tool === 'window') {
-			p.gx = e * sin(t * 4) * 0.91;
-			p.gy = 0.68 * e;
-			p.roll = p.gx * 0.13;
-		}
-		if (tool === 'tray') {
-			p.gx = e * ((Math.floor(t / 0.975) - 1.5) * 0.57);
-			p.gy = e * (0.83 - 0.37 * sin(pi * f));
-		}
-		if (tool === 'wrench') {
-			p.roll += e * 0.22 * sin(t * 6.2);
-			p.speed = 1.1 * e;
+		p.stroke = stroke;
+		p.turn = step;
+		p.lit = impact * e;
+		p.gy = 0.85 * e;
+		p.gx = 0.6 * e;
+		p.y = -50 * e + (isWrench ? 10 : 16) * p.lit;
+		p.open = 1 - 0.15 * e - 0.33 * p.lit;
+		p.speed = -0.56 * e + 1.2 * p.lit;
+		p.squash = 0.145 * spring * p.lit;
+		p.grip = isWrench ? e : 0;
+		p.shut = isWrench ? cl(1 - abs(t - 1.83) * 10) : 0;
+		if (isWrench) {
+			p.x = (-26 + 58 * stroke) * e;
+			p.gx = (0.12 + 0.8 * ramp(phase, 0.07, 0.32) * (1 - ramp(phase, 0.59, 0.92))) * e;
+			p.roll = (-0.19 + 0.48 * stroke) * e;
+		} else {
+			const slide = ramp(phase, 0.1, 0.47);
+			if (tool === 'cards') p.gx = e * (0.88 - 1.76 * slide + 1.76 * ramp(phase, 0.71, 0.92));
+			if (tool === 'steps') {
+				p.gx = -0.45 * e;
+				p.gy = e * (0.35 + 0.23 * min(2, Math.floor(step)));
+			}
+			if (tool === 'window') {
+				p.gx = e * (1.4 * (phase - ramp(phase, 0.84, 1)) - 0.7);
+				p.y += 5 * e * sin(phase * 8 * pi);
+			}
+			if (tool === 'tray') {
+				p.gx = e * (0.73 - 0.88 * slide + 0.88 * ramp(phase, 0.81, 1));
+				p.gy = e * (0.82 - 0.83 * sin(pi * slide));
+			}
+			p.x = 29 * p.gx;
+			p.roll = 0.22 * p.gx;
 		}
 	} else if (mode === 'reading') {
 		let row = max(0, (t - 0.22) / 0.91),
@@ -1344,8 +1459,12 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		end();
 	};
 	const eyes = (p, x, y, r, color, dark = false) => {
-		if (eyeStyle === 'none') return;
 		save(x + p.gx * r * 0.29, y + p.gy * r * 0.22);
+		if (p.scan) drawCues?.focus();
+		if (eyeStyle === 'none') {
+			end();
+			return;
+		}
 		scale(r / 80);
 		g.shadowColor = color;
 		g.shadowBlur = dark ? 0 : (12 * canvas.width) / 448;
@@ -1376,9 +1495,10 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		save();
 		clip(138);
 		save(46 * p.gx, 43 * p.gy, p.roll * 0.36);
+		if (p.scan) drawCues?.focus();
 		g.globalAlpha = 1 - ramp(p.shut, 0.78, 0.97);
 		scale(1 - 0.14 * abs(p.gx), max(0.025, 1 - p.shut * 0.98));
-		const r = 84 + 12 * p.focus + 6 * p.lit;
+		const r = 84 + 12 * p.focus + 6 * p.lit - 30 * p.scan;
 		dot(0, 0, r + 30, rad(0, 0, r + 30, '#100818', '#292063', '#45347c', '#00000000'));
 		dot(0, 0, r, spectrum);
 		dot(0, 0, r, rad(0, 0, r, '#06031e', '#251a49dc', '#11152b66', '#04082215', '#050a2399'));
@@ -1393,10 +1513,10 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 			end();
 		}
 		end();
-		const pupil = 39 * p.open + 2 * sin(t * 3) + 6 * p.thought * sin(5 * t) - 8 * p.wait + 9 * p.tap;
-		if (max(p.thought, p.scan, p.read) > 0.01) {
+		const pupil = 39 * p.open + 2 * sin(t * 3) - 8 * p.wait + 9 * p.tap;
+		if (p.read > 0.01) {
 			save(0, 0, t * 0.45);
-			g.globalAlpha *= max(p.thought, p.scan, p.read * 0.6);
+			g.globalAlpha *= p.read * 0.6;
 			for (let j = 0; j < 6; j++) {
 				save(0, 0, (j * tau) / 6);
 				const blade = new Path2D();
@@ -1427,6 +1547,17 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		ellipse(-21, -29, 15, 13, '#ffffffed');
 		dot(21, 15, 6, '#ffffff96');
 		end();
+		const lid = max(p.thought, p.work, p.scan) * cl(1 - p.open);
+		if (lid > 0) {
+			save(0, -146 + lid * 155, p.roll * 0.4);
+			paint(
+				new Path2D('M-160 0Q0 30 160 0V-150H-160Z'),
+				lin(0, -92, 0, 14, '#30305b', '#090924'),
+				spectrum,
+				5,
+			);
+			end();
+		}
 		if (p.shut > 0.86) path('M-54 0Q0 34 54 0', col, 5);
 		arc(0, 0, 126, -0.13 + t, 0.39 + t, '#befaff', 2);
 		end();
@@ -1544,11 +1675,14 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 					l.lineTo(x, y);
 				}
 				let metal = rain(t * 0.36 + j, '#915117', '#ffefbc', '#c87c35', '#fff6d8', '#bf7122', '#915117');
+				save();
+				if (front) g.globalAlpha *= 1 - 0.82 * max(p.thought, p.work, p.scan);
 				paint(l, null, '#533516', 14);
 				paint(l, null, metal, 11);
 				paint(l, null, '#fff9d866', 3);
 				let [x, y, z] = points[Math.floor((t * 12 + j * 17) % 64)];
 				if (z > 0 === front) dot(x, y, 14, rad(x - 5, y - 6, 20, '#fff', '#fada86', '#883511'));
+				end();
 			}
 			if (!front) {
 				save(p.gx * 17, p.gy * 16);
@@ -1608,7 +1742,16 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 	const pod = (p, t) => {
 		const shell = lin(-100, -145, 78, 133, '#fff', '#f3f2ff', '#b8bccc', '#7884a4');
 		for (const s of [-1, 1]) box(136 * s - 19, -54, 38, 110, 19, shell, '#7181a6', 3);
-		save(0, -102, 0.28 * p.wait + 0.46 * p.tap - 0.85 * p.doze);
+		save(
+			0,
+			-102,
+			0.28 * p.wait +
+				0.46 * p.tap -
+				0.85 * p.doze +
+				0.43 * p.thought +
+				0.32 * p.scan * p.gx -
+				0.52 * p.lit * p.work,
+		);
 		path('M0 0v-51', '#363d5b', 9);
 		dot(0, -53, 13, rad(-3, -57, 16, '#fff', col, '#0088b3'), '#285068', 2);
 		end();
@@ -1651,14 +1794,17 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		end();
 		eyes(p, 0, -13, 91, '#241852', true);
 		for (const s of [-1, 1]) {
-			const chin = s === 1 ? p.thought : 0;
+			save();
+			g.globalAlpha *= 1 - (s === 1 ? p.scan : p.grip);
+			const chin = s === 1 ? p.thought * (1 - p.lit) : 0;
 			const wave = s === 1 ? p.tap : 0;
 			save(
 				s * (116 - 73 * chin + 17 * wave),
 				41 + 14 * sin(t * 3 + s) * (1 - chin) - p.joy * 50 + 7 * chin - 87 * wave + 12 * p.doze,
-				s * (0.6 + p.work * 0.6 * sin(t * 4)) + chin * 0.55,
+				s * (0.6 + p.work * 0.6 * p.stroke) + chin * 0.55,
 			);
 			ellipse(0, 0, 24, 39, lin(-24, -39, 18, 39, '#fff', '#bba9ff', '#8f7dda'), '#dbe1ff', 3);
+			end();
 			end();
 		}
 	};
@@ -1696,7 +1842,7 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		if (p.sad > 0.01) g.globalAlpha = 1 - 0.15 * p.sad;
 		drawCharacter(p, a);
 		g.globalAlpha = 1;
-		drawCues?.attached(p, t);
+
 		end();
 		drawCues?.free(p, t, tool);
 	};
@@ -1728,7 +1874,7 @@ export const createMotion = (canvas, options) => {
 			follow =
 				Number.isFinite(x) && Number.isFinite(y) ? { x: min(1, max(-1, x)), y: min(1, max(-1, y)) } : null;
 		},
-		render(t, action, dt = 1, tool = 'cards') {
+		render(t, action, dt = 1, tool = isRobot ? 'cards' : 'wrench') {
 			if (!Object.hasOwn(durations, action)) throw new RangeError('Unknown action ' + action);
 			if (action === 'tools' && !tools.includes(tool)) throw new RangeError('Unknown tool ' + tool);
 			g.save();

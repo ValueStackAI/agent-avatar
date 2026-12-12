@@ -66,7 +66,7 @@ let current,
 	project,
 	version = 0,
 	activity = 'thinking',
-	tool = 'cards',
+	tool = 'wrench',
 	time = 0,
 	frame,
 	lastTime,
@@ -327,6 +327,8 @@ const change = () => {
 	renderSelection();
 };
 const select = (item) => {
+	if (!current || (current.kind === 'gen') !== (item.kind === 'gen'))
+		tool = item.kind === 'gen' ? 'cards' : 'wrench';
 	current = item;
 	mark('core', item.id);
 	mark('mine', item.id);
