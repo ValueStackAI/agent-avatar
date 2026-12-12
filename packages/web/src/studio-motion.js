@@ -1,3 +1,4 @@
+import { createLiveCues } from './live-cues.js';
 const pi = Math.PI,
 	{ cos, sin, hypot, atan2, min, max, abs, pow } = Math,
 	cl = (x) => min(1, max(0, x)),
@@ -1134,33 +1135,38 @@ const expression = (t, mode, i, tool, follow) => {
 		tilt: 0,
 		ask: 0,
 		work: 0,
-		bubble: 0,
+		thought: 0,
+		scan: 0,
+		read: 0,
+		wait: 0,
+		tap: 0,
+		doze: 0,
 	};
 	const blink = 1 - abs(s - (0.45 + 0.017 * i)) * 26;
 	p.shut = cl(blink);
 	if (mode === 'think') {
 		const up = k(0, 0, 0.33, -0.54, 0.56, -0.52, 1, 1, 2.64, 0.75, 3, 1, 3.8, 0.91, 4.47, 0);
-		p.gx = 0.57 * up;
+		p.gx = (0.66 + 0.09 * sin(4 * t)) * up;
 		p.gy = -0.69 * up;
 		p.y += up * 12;
 		p.roll -= 0.16 * up;
-		p.bubble = q(0.44, 0.91) * (1 - q(3.88, 4.42));
+		p.thought = q(0.44, 0.91) * (1 - q(3.88, 4.42));
 		p.lit = q(2.94, 3.25) * (1 - q(3.57, 4.04));
 		p.open = 1 - 0.34 * up + 0.62 * p.lit;
 		p.speed = up * 1.5;
-		p.y -= 25 * p.lit;
-		p.x = -16 * p.bubble;
-		p.scale -= 0.12 * p.bubble;
+		p.y -= 15 * p.lit;
+		p.x = -16 * p.thought;
+		p.scale -= 0.14 * p.thought;
 		p.shut = cl(1 - abs(t - 2.88) * 11);
 	} else if (mode === 'search') {
 		const u = (v) => key(v, 0, 0, 0.64, -1, 1.28, -1, 2.39, 1, 2.86, 1, 3.22, 0.27, 3.94, 0.27, 4.48, 0),
 			look = u(t + 0.19);
 		p.gx = 0.96 * look;
 		p.gy = 0.4 * e * sin(t * 3 - 1);
-		p.x = 43 * u(t);
+		p.x = 29 * u(t);
 		p.y += 14 * e * cos(3.3 * t);
 		p.roll += 0.26 * u(t);
-		p.focus = e;
+		p.focus = p.scan = e;
 		p.open = 1 - 0.26 * e + 0.45 * q(3.04, 3.27) * (1 - q(3.62, 3.9));
 		p.speed = 1.8 * e;
 		p.lit = q(3.03, 3.27) * (1 - q(3.65, 4));
@@ -1216,9 +1222,11 @@ const expression = (t, mode, i, tool, follow) => {
 		p.roll = p.gx * 0.095;
 		p.open = 1 - 0.22 * e;
 		p.shut = cl(1 - abs(phase - 0.91) * 24) * e;
+		p.read = e;
 		p.focus = 0.24 * e;
 	} else if (mode === 'waiting') {
 		const glance = k(0, 0, 0.7, 1, 1.32, 1, 1.57, 0, 2.85, 0, 3.06, 1, 3.59, 1, 4.2, 0);
+		p.wait = glance;
 		p.gx = glance * 0.7;
 		p.gy = 0.48 * glance;
 		p.roll = 0.19 * glance;
@@ -1247,10 +1255,12 @@ const expression = (t, mode, i, tool, follow) => {
 		p.gx = tilt * 0.73;
 		p.gy = -0.46 * e;
 		p.tilt = 0.6 * tilt;
+		p.scale -= 0.075 * e;
 		p.open = 1 - 0.28 * e;
 		p.y += 8 * e;
 	} else if (mode === 'nudge') {
 		const hop = k(0, 0, 0.35, 1, 0.66, 0, 0.9, 1, 1.24, 0, 1.63, 0.7, 1.95, 0);
+		p.tap = hop;
 		p.y -= hop * 17;
 		p.scale += hop * 0.07;
 		p.open += hop * 0.26;
@@ -1280,6 +1290,7 @@ const expression = (t, mode, i, tool, follow) => {
 		p.shut = 0;
 	} else if (mode === 'sleep') {
 		let z = q(0, 1.24) * (1 - q(4.56, 5.24));
+		p.doze = z;
 		p.shut = z;
 		p.y += 45 * z;
 		p.gy = z * 0.61;
@@ -1303,19 +1314,12 @@ const palettes = {
 const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 	const canvas = g.canvas,
 		col = ['#a798ff', '#66deff', '#70fff2', '#ff79ae', '#ffe5af', '#c0a7ff', '#81f8ff', '#d9ddff'][i];
-	const {
-		save,
-		end,
-		draw: paint,
-		oval: ellipse,
-		dot,
-		box,
-		lin,
-		rad,
-		rain,
-		line: path,
-		scale,
-	} = drawingTools(g);
+	const brushes = drawingTools(g);
+	const irisColors = Object.hasOwn(palettes, iris)
+		? palettes[iris]
+		: ['#4eefff', '#626bff', '#e74bff', '#ff7979', '#ffe8ad', '#62f5d9', '#4eefff'];
+	const drawCues = isVisor ? null : createLiveCues(g, brushes, liveKinds[i], irisColors);
+	const { save, end, draw: paint, oval: ellipse, dot, box, lin, rad, rain, line: path, scale } = brushes;
 	const arc = (x, y, r, a, b, c, w) => {
 		let l = new Path2D();
 		l.arc(x, y, r, a, b);
@@ -1353,7 +1357,7 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 			} else if (p.shut > 0.83) {
 				path('M-17 0Q0 12 17 0', color, 7);
 			} else if (p.sad > 0.5) {
-				path('M-12 -12L12 12M12 -12L-12 12', '#ffc6bd', 8);
+				path('M-12 -12L12 12M12 -12L-12 12', dark ? '#892054' : '#ff878a', 10);
 			} else {
 				const height = eyeStyle === 'round' ? h * 0.57 : h;
 				if (eyeStyle === 'round') ellipse(0, 0, 17, height, color);
@@ -1367,9 +1371,7 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		end();
 	};
 	const eye = (p, t) => {
-		const spectrum = Object.hasOwn(palettes, iris)
-			? rain(t * 0.5, ...palettes[iris])
-			: rain(t * 0.5, '#4eefff', '#626bff', '#e74bff', '#ff7979', '#ffe8ad', '#62f5d9', '#4eefff');
+		const spectrum = rain(t * 0.5, ...irisColors);
 		dot(0, 0, 141, rad(-8, -29, 170, '#1c2454', '#07081e', '#05091b', '#363762'), spectrum, 3);
 		save();
 		clip(138);
@@ -1391,8 +1393,32 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 			end();
 		}
 		end();
-		let pupil = 39 * p.open + 2 * sin(t * 3);
+		const pupil = 39 * p.open + 2 * sin(t * 3) + 6 * p.thought * sin(5 * t) - 8 * p.wait + 9 * p.tap;
+		if (max(p.thought, p.scan, p.read) > 0.01) {
+			save(0, 0, t * 0.45);
+			g.globalAlpha *= max(p.thought, p.scan, p.read * 0.6);
+			for (let j = 0; j < 6; j++) {
+				save(0, 0, (j * tau) / 6);
+				const blade = new Path2D();
+				blade.moveTo(pupil - 2, 0);
+				blade.quadraticCurveTo(pupil + 8, 32, r * 0.68, r * 0.55);
+				blade.lineTo(r * 0.34, r * 0.79);
+				blade.lineTo(pupil * 0.5, pupil * 0.866);
+				blade.closePath();
+				paint(blade, '#130e3688', spectrum, 2.5);
+				end();
+			}
+			end();
+		}
 		dot(0, 0, pupil, '#040419', spectrum, 3);
+		if (p.sad > 0.01) {
+			save();
+			g.globalAlpha *= p.sad;
+			arc(0, 0, r - 4, 0.36, pi - 0.36, '#ff596c', 9);
+			arc(0, 0, r - 4, pi + 0.36, tau - 0.36, '#ff596c', 9);
+			path('M-19 -7H19', '#ff8e99', 10);
+			end();
+		}
 		dot(0, 0, r, null, spectrum, 3);
 		if (p.joy > 0.1) {
 			dot(0, 0, r, '#101028a0');
@@ -1415,7 +1441,7 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 			const a = t * 0.65 + n * 0.114;
 			save(0, 0, 0.47 * sin(a) + n * 0.008);
 			g.globalAlpha = 0.11 + 0.28 * pow(sin(n * 0.38), 6);
-			const yy = 55 * sin(a * 1.2);
+			const yy = (55 - 37 * p.read + 15 * p.tap) * sin(a * 1.2) + p.read * p.gy * 55;
 			path(
 				'M-165 ' + yy + 'C-80 ' + (-224 + 102 * cos(a)) + ' 94 ' + 205 * sin(a * 0.91) + ' 165 ' + -yy,
 				n % 3 ? '#43b9ff' : '#d5f9ff',
@@ -1424,6 +1450,18 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 			end();
 		}
 		end();
+		if (p.thought > 0.01) {
+			save();
+			g.globalAlpha = p.thought;
+			for (let j = 0; j < 6; j++) {
+				const arc = new Path2D();
+				arc.moveTo(-112, 95 - 23 * j);
+				arc.bezierCurveTo(15, -180 + 25 * j, 100, 84 * sin(t * 1.6 + j), 91, -100);
+				paint(arc, null, '#62dfff8a', 3);
+			}
+			dot(91, -100, 37, rad(91, -100, 37, '#fff', '#56faff', '#097dff00'));
+			end();
+		}
 		dot(0, 3, 125, rad(0, 3, 125, '#031740', '#030a58cb', '#0125c400'));
 		eyes(p, 0, 0, 94, '#edffff');
 		glint(140);
@@ -1434,7 +1472,7 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		clip(135);
 		for (let i = 0; i < 4; i++) {
 			let a = t * 1.4 + i * 0.86,
-				h = -12 + 31 * sin(a) + p.gy * 23;
+				h = -12 + 31 * sin(a) + p.gy * 23 - p.thought * (17 + 9 * cos(t)) + p.doze * 60 - 33 * p.tap;
 			save(0, 0, p.gx * 0.27 + 0.1 * sin(a));
 			paint(
 				new Path2D('M-151 ' + h + ' Q-80 ' + (h - 126 * cos(a)) + ' 0 ' + h + ' T151 ' + h + 'V164H-151Z'),
@@ -1453,10 +1491,13 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		eyes(p, 0, -6, 82, '#0a2844', true);
 		for (let j = 0; j < 3; j++) {
 			let a = t * 0.83 + j * 2.2,
-				r = 154 + 10 * sin(t * 2 + j) + 23 * p.fling,
+				r = 154 + 10 * sin(t * 2 + j) + 10 * p.fling,
 				x = r * cos(a),
 				y = r * sin(a);
+			save();
+			g.globalAlpha *= 1 - max(p.thought, p.fling, p.work, p.scan, p.ask);
 			dot(x, y, 11 + j * 4, rad(x - 6, y - 7, 25, '#fff', '#2ae6d1', '#134066'), '#c4ffff', 2);
+			end();
 		}
 	};
 	const ribbon = (p, t) => {
@@ -1465,7 +1506,11 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 			let shape = new Path2D();
 			for (let n = 0; n <= 128; n++) {
 				let a = (tau * n) / 128,
-					r = 120 + 14 * cos(3 * a + t * 1.45 + j * 1.48) + p.work * 6 * sin(8 * a + t);
+					r =
+						120 +
+						(14 + 13 * p.tap - 10 * p.doze) * cos(3 * a + t * 1.45 + j * 1.48) +
+						p.work * 6 * sin(8 * a + t) +
+						p.thought * 17 * cos(2 * a - t * 1.6);
 				shape.lineTo(cos(a) * r, sin(a) * r);
 			}
 			shape.closePath();
@@ -1481,7 +1526,7 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 			let ring = [];
 			for (let n = 0; n <= 64; n++) {
 				const a = (n * tau) / 64,
-					r = 141 - 19 * j,
+					r = 141 - 19 * j + p.thought * 13 * cos(t + j) + sin(t * 2 + j) * p.tap * 14 - p.doze * 8 * j,
 					b = 0.84 * sin(t * 0.86 + j * 1.4) + 1.24 + p.gy * 0.6;
 				const [x, y] = rot(cos(a) * r, sin(a) * r * cos(b), j * 1.07 + t * 0.37 + p.gx * 0.55);
 				ring.push([x, y, sin(a) * sin(b)]);
@@ -1547,7 +1592,11 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 					path.moveTo(x, y);
 					path.lineTo(u[0], u[1]);
 				}
-				paint(path, null, '#c5c7ff7d', 1.8);
+				const pulse =
+					p.thought * pow(max(0, cos(0.029 * (x - y) - t * 2)), 4) +
+					p.read * cl(1 - abs(y - p.gy * 122 + 24) / 23) +
+					p.tap * cl(x / 120);
+				paint(path, null, pulse > 0.25 ? '#a3fcff' : '#c5c7ff7d', 1.8 + 3.2 * pulse);
 				dot(x, y, 2.4 + 2 * sin(j + k + t), '#cfeeff');
 			}
 		end();
@@ -1556,10 +1605,10 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		eyes(p, 0, 0, 60, '#c4ffff');
 		end();
 	};
-	const pod = (p) => {
+	const pod = (p, t) => {
 		const shell = lin(-100, -145, 78, 133, '#fff', '#f3f2ff', '#b8bccc', '#7884a4');
 		for (const s of [-1, 1]) box(136 * s - 19, -54, 38, 110, 19, shell, '#7181a6', 3);
-		save(0, -102);
+		save(0, -102, 0.28 * p.wait + 0.46 * p.tap - 0.85 * p.doze);
 		path('M0 0v-51', '#363d5b', 9);
 		dot(0, -53, 13, rad(-3, -57, 16, '#fff', col, '#0088b3'), '#285068', 2);
 		end();
@@ -1569,7 +1618,15 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		box(-119, -97, 238, 182, 64, lin(-50, -102, 58, 109, '#47526d', '#070c20', '#151e38'), '#73788f', 5);
 		eyes(p, 0, -6, 89, '#8af8ff');
 		end();
-		for (let j = -2; j <= 2; j++) dot(16 * j, 105, 4, '#414863');
+		for (let j = -2; j <= 2; j++)
+			dot(
+				16 * j,
+				105,
+				4,
+				(p.thought > 0.2 && sin(t * 3 - j) > 0) || (p.read > 0.3 && j <= p.gx * 2) || p.tap > 0.42
+					? '#00d7ff'
+					: '#414863',
+			);
 	};
 	const ghost = (p, t) => {
 		const path = new Path2D();
@@ -1594,7 +1651,13 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		end();
 		eyes(p, 0, -13, 91, '#241852', true);
 		for (const s of [-1, 1]) {
-			save(s * 116, 41 + 14 * sin(t * 3 + s) - p.joy * 50, s * (0.6 + p.work * 0.6 * sin(t * 4)));
+			const chin = s === 1 ? p.thought : 0;
+			const wave = s === 1 ? p.tap : 0;
+			save(
+				s * (116 - 73 * chin + 17 * wave),
+				41 + 14 * sin(t * 3 + s) * (1 - chin) - p.joy * 50 + 7 * chin - 87 * wave + 12 * p.doze,
+				s * (0.6 + p.work * 0.6 * sin(t * 4)) + chin * 0.55,
+			);
 			ellipse(0, 0, 24, 39, lin(-24, -39, 18, 39, '#fff', '#bba9ff', '#8f7dda'), '#dbe1ff', 3);
 			end();
 		}
@@ -1622,109 +1685,20 @@ const liveActor = (i, g, eyeStyle, iris, isVisor) => {
 		scale(1 - p.fling * 0.26, 0.09);
 		dot(0, 0, 147, rad(0, 0, 147, '#00000070', '#00000033', '#00000000'));
 		end();
-		save(isVisor ? 0 : p.x, isVisor ? 0 : p.y, p.roll);
-		let factor = p.scale * (1 - 0.094 * max(p.fling, p.work, p.focus));
-		scale(factor * (1 + 0.46 * p.squash), factor * (1 - p.squash));
+		const x = isVisor ? 0 : p.x,
+			y = isVisor ? 0 : p.y;
+		save(x, y, p.roll);
+		const factor = p.scale * (1 - 0.094 * max(p.fling, p.work, p.focus));
+		const sx = factor * (1 + 0.46 * p.squash),
+			sy = factor * (1 - p.squash);
+		scale(sx, sy);
 		dot(0, 0, 201, rad(0, 0, 201, col + '8a', col + '43', col + '00'));
-		if (p.sad > 0.1) g.filter = 'sepia(.7) saturate(3) hue-rotate(295deg)';
+		if (p.sad > 0.01) g.globalAlpha = 1 - 0.15 * p.sad;
 		drawCharacter(p, a);
-		g.filter = 'none';
+		g.globalAlpha = 1;
+		drawCues?.attached(p, t);
 		end();
-		if (isVisor) return;
-		if (p.work > 0.02) {
-			save(0, 0);
-			g.globalAlpha = p.work;
-			const f = (t / 0.975) % 1,
-				idx = Math.floor(t / 0.975),
-				dark = '#0c132e';
-			if (tool === 'cards') {
-				for (let j = -1; j <= 1; j++) {
-					const u = j + 0.5 - smooth(f),
-						w = cl(1 - abs(u) * 0.87);
-					if (w <= 0.01) continue;
-					save(174 * u, 155 - 31 * w, -u * 0.27);
-					g.globalAlpha *= cl(w * 2);
-					scale(0.61 + 0.45 * w);
-					box(-65, -41, 130, 82, 15, dark, col, 4);
-					box(-51, -26, 32, 32, 8, col);
-					box(-9, -22, 56, 8, 4, '#fff');
-					box(-9, -5, 41, 7, 3, col);
-					box(-51, 18, 100, 6, 3, col + '44');
-					box(-51, 18, 100 * cl(0.5 - u), 6, 3, col);
-					end();
-				}
-			}
-			if (tool === 'steps') {
-				const n = t / 1.3;
-				for (let j = 0; j < 3; j++) {
-					const hit = cl((n - j - 0.34) * 6);
-					save(85 * (j - 1), 154 - (1 - hit) * 19 * pow(max(0, 1 - abs(n - j - 0.2)), 5));
-					box(-30, -30, 60, 60, 15, dark, col, 5);
-					if (hit > 0) {
-						g.globalAlpha *= hit;
-						path('M-14 0L-3 12L17 -12', col, 7);
-					}
-					end();
-				}
-			}
-			if (tool === 'window') {
-				box(-123, 96, 246, 86, 19, dark, col, 4);
-				for (let j = 0; j < 2; j++) {
-					const pos = sin(t * 4 + j * 0.86) * 84;
-					box(-98, 119 + 33 * j, 196, 8, 4, col + '66');
-					dot(pos, 123 + 33 * j, 12, col);
-				}
-			}
-			if (tool === 'tray') {
-				box(-143, 120, 286, 64, 23, dark, col, 4);
-				for (let j = 0; j < 4; j++) {
-					const up = j === idx ? sin(pi * f) ** 2 : 0;
-					save((j - 1.5) * 65, 152 - up * 56, up * 0.42);
-					scale(1 + up * 0.5);
-					box(-20, -20, 40, 40, 9, col);
-					dot(0, 0, 11, dark);
-					end();
-				}
-			}
-			if (tool === 'wrench') {
-				save(88, 99, -0.2 + 0.8 * sin(t * 6.2));
-				for (let j = 0; j < 8; j++) {
-					save(0, 0, (j * pi) / 4);
-					box(-11, -76, 22, 38, 6, col);
-					end();
-				}
-				dot(0, 0, 59, dark, col, 9);
-				dot(0, 0, 34, col);
-				box(-24, -5, 48, 10, 5, dark);
-				end();
-			}
-			end();
-		}
-		if (p.bubble > 0.01) {
-			save(0, 0);
-			g.globalAlpha = p.bubble;
-			for (let j = 0; j < 3; j++) {
-				let y = -106 - j * 28 - 6 * sin(t * 5 - j),
-					x = 92 + j * 26;
-				dot(x, y, 8 + j * 4, col, '#fff', 2);
-			}
-			end();
-		}
-		if (p.ask > 0.01) {
-			save(128, -107, 0.26);
-			g.globalAlpha = p.ask;
-			path('M-19 -10C-23 -52 49 -38 12 -1L1 12', col, 13);
-			dot(0, 35, 8, col);
-			end();
-		}
-		if (p.fling > 0.1) {
-			for (let j = 0; j < 7; j++) {
-				save(0, 0, (j * tau) / 7 + 0.15);
-				g.globalAlpha = p.fling;
-				path('M0 -153v-' + 22 * p.fling, col, 6);
-				end();
-			}
-		}
+		drawCues?.free(p, t, tool);
 	};
 	return {
 		render,
